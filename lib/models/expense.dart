@@ -1,7 +1,7 @@
 // Enum = a fixed set of named options.
 // Using enums prevents typos like writing "Food" in one place and "food" in another.
 
-// How a shared bill is divided among participants.
+/// How a shared bill is divided among participants.
 enum SplitMode {
   parts,      // Example: 1 part vs 2 parts (shares/ratios)
   percentage, // Example: 60% vs 40%
