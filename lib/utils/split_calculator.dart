@@ -21,6 +21,7 @@ class SplitCalculator {
       final uid =participantIds[i];
       if(i==count-1){
         final remaining=((100-used)*100).round()/100;
+        result[uid]=remaining;
       }else{
         result[uid]=basePercent;
         used+=basePercent;
@@ -56,9 +57,7 @@ class SplitCalculator {
   static SplitCalculationResult _calculateByParts(
       int totalPaise,List<String> participantIds,Map<String,double> inputs,
   ){
-    final weights=<String,double>{
-
-    };
+    final weights=<String,double>{};
     double totalParts=0;
     for(final uid in participantIds){
       final part=inputs[uid]??1.0;
@@ -94,7 +93,7 @@ class SplitCalculator {
       weights[uid]=percent;
       totalPercent+=percent;
     }
-    if((totalPaise-100.0).abs()>0.01){
+    if((totalPercent-100.0).abs()>0.01){
       final diff = 100.0-totalPercent;
       final hint=diff>0?'${diff.toStringAsFixed(2)}% left to assign':'${diff.abs().toStringAsFixed(2)}% over 100%';
       return SplitCalculationResult(shares: const{},errorMassage: 'Percentages must total 100% ($hint).');
