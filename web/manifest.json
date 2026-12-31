@@ -6,7 +6,7 @@
     "background_color": "#0D0E12",
     "theme_color": "#2563EB",
     "description": "Personal expense tracker, shared bill splitter, AI coach, and budget pacing across currencies.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

@@ -1,3 +1,4 @@
+import '../../services/launch_config.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -655,7 +656,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                                 ? RateLimitCooldownBanner(
                                     message: _error!,
                                     retryAfter: _retryAfter,
-                                    showUpgradeCta: _showUpgrade,
+                                    showUpgradeCta: paidPlansEnabled && _showUpgrade,
                                     onUpgradeTap: () {
                                       Navigator.pop(context);
                                       widget.onOpenProPlan();
@@ -943,7 +944,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                 }),
 
                 // Smart Pro Plan Promotion Row
-                if (!widget.currentUser.isProActive || _showUpgrade) ...[
+                if (paidPlansEnabled && (!widget.currentUser.isProActive || _showUpgrade)) ...[
                   const SizedBox(height: 6),
                   MonetraProSpotlightRow(
                     title: 'Unlock 50 AI Coach answers/day',

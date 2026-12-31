@@ -1,5 +1,11 @@
 import 'dart:convert';
 
+import 'package:http/http.dart' as http;
+
+import 'launch_config.dart';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -26,11 +32,12 @@ class AuthService {
     this._rateLimitService,
   }) : _auth = firebaseAuth ?? FirebaseAuth.instance,
        _firestore = firestore ?? FirebaseFirestore.instance,
-       _googleSignIn = googleSignIn ?? GoogleSignIn(scopes: ['email']);
+       _googleSignIn =
+           googleSignIn ?? (kIsWeb ? null : GoogleSignIn(scopes: ['email']));
 
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
-  final GoogleSignIn _googleSignIn;
+  final GoogleSignIn? _googleSignIn;
   final RateLimitService? _rateLimitService;
 
   CollectionReference<Map<String, dynamic>> get _usersRef =>
@@ -81,7 +88,11 @@ class AuthService {
 
   /// Opens Google Sign-In, signs into Firebase Auth, and ensures `users/{uid}` exists.
   Future<AppUser> signInWithGoogle() async {
-    final googleUser = await _googleSignIn.signIn();
+    if (kIsWeb) {
+      final result = await _auth.signInWithPopup(GoogleAuthProvider());
+      return _ensureUserDocument(result.user!);
+    }
+    final googleUser = await _googleSignIn!.signIn();
     if (googleUser == null) {
       throw const AuthCancelledException();
     }
@@ -360,27 +371,43 @@ class AuthService {
       throw Exception('Sign in again before deleting your account.');
     }
 
-    // Firebase requires recent sign-in. cleanupDeletedAccount handles private
-    // Firestore records after deletion, when the client has lost authorization.
-    try {
-      await firebaseUser.delete();
-    } on FirebaseAuthException catch (error) {
-      if (error.code == 'requires-recent-login') {
-        throw Exception(
-          'Sign out and sign back in, then try deleting your account again.',
-        );
-      }
-      rethrow;
+    final endpoint = serverEndpoint('delete-account');
+    if (endpoint == null) {
+      throw Exception(
+        'Account deletion is unavailable on this build. Contact ayushgohil7899@gmail.com.',
+      );
     }
+    final token = await firebaseUser.getIdToken();
+    final response = await http
+        .post(
+          endpoint,
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({'confirm': true}),
+        )
+        .timeout(const Duration(seconds: 55));
+    if (response.statusCode == 401) {
+      throw Exception(
+        'Sign out and sign back in, then try deleting your account again.',
+      );
+    }
+    if (response.statusCode != 200 || jsonDecode(response.body)['ok'] != true) {
+      throw Exception(
+        'Could not complete deletion. Retry or contact ayushgohil7899@gmail.com.',
+      );
+    }
+    await _auth.signOut();
     try {
-      await _googleSignIn.signOut();
+      await _googleSignIn?.signOut();
     } catch (_) {}
   }
 
   /// Signs out from Google Sign-In (best-effort) and Firebase Auth.
   Future<void> signOut() async {
     try {
-      await _googleSignIn.signOut();
+      await _googleSignIn?.signOut();
     } catch (_) {
       // Ignore platform errors (e.g., macOS/Linux fallback).
     }

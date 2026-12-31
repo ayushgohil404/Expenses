@@ -1,3 +1,4 @@
+import '../../services/launch_config.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -405,12 +406,12 @@ class _AiQuickEntrySheetState extends State<AiQuickEntrySheet> {
     final quotaPill = _quotaStatus == null
         ? null
         : Semantics(
-            button: !widget.isProUser,
+            button: paidPlansEnabled && !widget.isProUser,
             label:
                 '${_quotaStatus!.remainingToday} of ${_quotaStatus!.dailyLimit} AI parses remaining today',
             child: InkWell(
               borderRadius: BorderRadius.circular(999),
-              onTap: widget.isProUser
+              onTap: !paidPlansEnabled || widget.isProUser
                   ? null
                   : () => Navigator.pop(
                         context,
@@ -740,7 +741,7 @@ class _AiQuickEntrySheetState extends State<AiQuickEntrySheet> {
                             ? RateLimitCooldownBanner(
                                 message: _errorMessage!,
                                 retryAfter: _rateLimitRetryAfter,
-                                showUpgradeCta: _rateLimitUpgradeEligible,
+                                showUpgradeCta: paidPlansEnabled && _rateLimitUpgradeEligible,
                                 onUpgradeTap: () => Navigator.pop(
                                   context,
                                   const AiQuickEntryOutcome(openProPlan: true),
@@ -968,7 +969,7 @@ class _AiQuickEntrySheetState extends State<AiQuickEntrySheet> {
             ),
 
             // Pro Plan Boost Row for Free Users
-            if (!widget.isProUser) ...[
+            if (paidPlansEnabled && !widget.isProUser) ...[
               const SizedBox(height: 14),
               MonetraProSpotlightRow(
                 title: 'Need 100 AI scans/day?',

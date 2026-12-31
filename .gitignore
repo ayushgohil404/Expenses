@@ -66,3 +66,11 @@ functions/lib/
 
 # Scratch/Temporary files
 test_range.dart
+
+/hosting/node_modules/
+/hosting/public/
+.env.*
+.vercel/
+
+/.playwright-cli/
+/output/playwright/

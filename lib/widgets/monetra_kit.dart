@@ -1274,7 +1274,7 @@ class MonetraFloatingBottomDock extends StatelessWidget {
     (icon: Icons.home_rounded, label: 'Home'),
     (icon: Icons.calendar_month_rounded, label: 'Splits'),
     (icon: Icons.auto_awesome_rounded, label: 'AI'),
-    (icon: Icons.workspace_premium_rounded, label: 'Pro'),
+    (icon: Icons.menu_book_rounded, label: 'Guide'),
   ];
 
   @override

@@ -1,9 +1,16 @@
+import '../../services/signup_service.dart';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class EmailSignInSheet extends StatefulWidget {
-  const EmailSignInSheet({super.key, required this.signIn});
+  const EmailSignInSheet({
+    super.key,
+    required this.signIn,
+    this.register = signupRequest,
+  });
+  final Future<void> Function(String, String?, String) register;
   final Future<void> Function(String email, String password) signIn;
 
   @override
@@ -14,12 +21,16 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _form = GlobalKey<FormState>();
+  final _code = TextEditingController();
+  bool _signup = false;
+  bool _sent = false;
   bool _hidden = true;
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
+    _code.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -33,7 +44,27 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
       _error = null;
     });
     try {
-      await widget.signIn(_email.text.trim(), _password.text);
+      final email = _email.text.trim();
+      if (_signup) {
+        await widget.register(
+          email,
+          _sent ? _code.text.trim() : null,
+          _password.text,
+        );
+        if (!mounted) return;
+        if (!_sent) {
+          setState(() {
+            _sent = true;
+            _busy = false;
+          });
+          return;
+        }
+        setState(() {
+          _signup = false;
+          _sent = false;
+        });
+      }
+      await widget.signIn(email, _password.text);
       if (!mounted) return;
       TextInput.finishAutofillContext();
       if (ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
@@ -42,6 +73,7 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
       setState(() {
         _busy = false;
         _error = switch (error) {
+          SignupException() => error.message,
           FirebaseAuthException(code: 'network-request-failed') =>
             'Check your internet connection and try again.',
           FirebaseAuthException(code: 'too-many-requests') =>
@@ -81,17 +113,25 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Sign in with email',
+                  _sent
+                      ? 'Verify your email'
+                      : _signup
+                      ? 'Create your account'
+                      : 'Sign in with email',
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Use an existing email and password account. If you joined with Google, continue with Google.',
+                Text(
+                  _sent
+                      ? 'Enter the six-digit code sent to ${_email.text.trim()}. It expires in 10 minutes.'
+                      : _signup
+                      ? 'Monetra is free. We’ll send a code to verify your email.'
+                      : 'Use your Monetra password. If you joined with Google, continue with Google.',
                 ),
                 const SizedBox(height: 20),
                 TextFormField(
                   controller: _email,
-                  enabled: !_busy,
+                  enabled: !_busy && !_sent,
                   decoration: const InputDecoration(
                     labelText: 'Email address',
                     border: OutlineInputBorder(),
@@ -111,7 +151,9 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
                   controller: _password,
                   enabled: !_busy,
                   decoration: InputDecoration(
-                    labelText: 'Password',
+                    labelText: _signup
+                        ? 'Password (8–128 characters)'
+                        : 'Password',
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
                       tooltip: _hidden ? 'Show password' : 'Hide password',
@@ -126,11 +168,49 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
                   obscureText: _hidden,
                   autocorrect: false,
                   enableSuggestions: false,
-                  autofillHints: const [AutofillHints.password],
+                  autofillHints: [
+                    _signup
+                        ? AutofillHints.newPassword
+                        : AutofillHints.password,
+                  ],
                   onFieldSubmitted: (_) => _submit(),
-                  validator: (v) =>
-                      v == null || v.isEmpty ? 'Enter your password.' : null,
+                  validator: (v) => v == null || v.isEmpty
+                      ? 'Enter your password.'
+                      : _signup && (v.length < 8 || v.length > 128)
+                      ? 'Use 8–128 characters.'
+                      : null,
                 ),
+                if (_sent) ...[
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _code,
+                    enabled: !_busy,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Verification code',
+                      border: OutlineInputBorder(),
+                    ),
+                    keyboardType: TextInputType.number,
+                    autofillHints: const [AutofillHints.oneTimeCode],
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(6),
+                    ],
+                    onFieldSubmitted: (_) => _submit(),
+                    validator: (v) =>
+                        v?.length == 6 ? null : 'Enter all six digits.',
+                  ),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                            _sent = false;
+                            _code.clear();
+                            _error = null;
+                          }),
+                    child: const Text('Change email or request another code'),
+                  ),
+                ],
                 if (_error != null)
                   Semantics(
                     liveRegion: true,
@@ -147,7 +227,34 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
                 const SizedBox(height: 20),
                 FilledButton(
                   onPressed: _busy ? null : _submit,
-                  child: Text(_busy ? 'Signing in…' : 'Sign in'),
+                  child: Text(
+                    _busy
+                        ? 'Please wait…'
+                        : _sent
+                        ? 'Verify & create account'
+                        : _signup
+                        ? 'Send code'
+                        : 'Sign in',
+                  ),
+                ),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                          _form.currentState?.reset();
+                          _email.clear();
+                          _code.clear();
+                          _password.clear();
+                          _sent = false;
+                          _signup = !_signup;
+                          _hidden = true;
+                          _error = null;
+                        }),
+                  child: Text(
+                    _signup
+                        ? 'Already registered? Sign in'
+                        : 'Create an account',
+                  ),
                 ),
                 TextButton(
                   onPressed: _busy ? null : () => Navigator.pop(context),

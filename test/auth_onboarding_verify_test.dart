@@ -337,8 +337,8 @@ void main() {
       await tester.tap(find.text('Next'));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pumpAndSettle();
-      expect(find.text('Go further with Monetra Pro'), findsOneWidget);
-      expect(find.text('100/day AI parses'), findsOneWidget);
+      expect(find.text('Ready to track your spending?'), findsOneWidget);
+      expect(find.text('Voice and receipt entry'), findsOneWidget);
       expect(find.text('Itemized Bill Split'), findsOneWidget);
       expect(find.text('AI Coach insights'), findsOneWidget);
       expect(find.textContaining('0%'), findsNothing);

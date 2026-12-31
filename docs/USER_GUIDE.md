@@ -7,7 +7,7 @@ Welcome to **Monetra**, your fast, privacy-first app for tracking personal spend
 ## 1. Getting Started
 
 ### Step 1: Sign in
-Choose **Continue with Google** and pick your Google account. If you already have a Monetra email and password account, choose **Continue with email**, enter those credentials and tap **Sign in**. Your @username is for finding friends.
+Choose **Continue with Google** and pick your Google account. To sign up by email, select **Continue with email > Create an account**, choose a password, and enter the six-digit code within ten minutes. If you already have a Monetra email and password account, choose **Continue with email**, enter those credentials and tap **Sign in**. Your @username is for finding friends.
 
 ### Step 2: Pick Your Permanent `@username`
 On your very first login, you'll land on **Choose Username**:
@@ -21,7 +21,7 @@ On your very first login, you'll land on **Choose Username**:
 After claiming your `@username`:
 1. The **Startup Tour** introduces Monetra's Bunny Assistant, personal/split ledger, AI receipt scanner, and budget tools.
    Tap **Customize Bunny** (sliders) in the guide or AI Coach to pick Auto, Classic, Headset or Crown and adjust speaking speed. Auto follows the guide step. Voice, speed and appearance are saved on this device.
-2. When you first enter the Home Dashboard, an **Interactive Button Tour** highlights **every main control on screen** (`Monetra Pro & Settings`, `Personal | Split & Search`, `Spend Chart & AI Insights`, `Add Expense/Split`, `AI & Voice`, `Budget & Stats`, and the `Bottom Navigation Dock & Quick Menu`) with optional voice explanations.
+2. When you first enter the Home Dashboard, an **Interactive Button Tour** highlights **every main control on screen** (`Guide & Settings`, `Personal | Split & Search`, `Spend Chart & AI Insights`, `Add Expense/Split`, `AI & Voice`, `Budget & Stats`, and the `Bottom Navigation Dock & Quick Menu`) with optional voice explanations.
 3. You can replay either walkthrough anytime from **Quick Menu (`Grid icon`) > Interactive Button Tour** or **Settings > Help & Legal**.
 
 ---
@@ -132,17 +132,9 @@ After sign-in (and granting notification permission on Android 13+ / iOS), Monet
 
 ---
 
-## 6. Pro Plan: Google Play Billing & Direct UPI (India)
+## 6. Free access
 
-### Free vs. Pro
-- **Free Plan:** Unlimited personal & split tracking, `Parts / % / Exact` splitting, exact-email friend lookup, auto-friending, home widgets, daily reminders, and starter AI & receipt quotas.
-- **Pro Plan:** Expanded daily/monthly AI quick-entry & receipt scan limits, itemized bill splitting, AI financial insights & spending coach, and extended receipt/export tools.
-
-### How to Upgrade Globally (Google Play) or via Direct UPI (India)
-- **Worldwide (Google Play Billing):** Open **Pro Plan** (`Crown` button), select Monthly, Annual, or Lifetime, and complete checkout cleanly in your local currency through **Google Play Billing** (with **Restore Purchases** available anytime across Android devices).
-- **Direct NPCI UPI (India / INR):** When `INR (₹)` is active, you can alternatively switch Checkout Method to **Direct UPI** to pay via Google Pay, PhonePe, Paytm, or BHIM (zero auto-debit mandates) and submit your **12-digit UTR** to activate.
-
----
+Monetra is free. AI features share up to 15 server requests per day. Individual features have additional limits. Manual expense entry is available without AI.
 
 ## 7. Troubleshooting & Privacy Controls
 
@@ -156,13 +148,13 @@ After sign-in (and granting notification permission on Android 13+ / iOS), Monet
 ### Your Privacy Controls
 - **Remove a Receipt:** Open the expense, tap the `×` icon next to the receipt preview, and tap **Save Changes**.
 - **Export Your Data:** Open **Settings / Profile > Privacy & Data > Export Ledger** to download a copy of your expenses and splits.
-- **Delete Your Account:** Open **Settings / Profile > Privacy & Account > Delete Account** to permanently erase your profile and personal records (or contact `[support@example.com]` / visit `[https://yourdomain.com/account-deletion]`).
+- **Delete Your Account:** Open **Settings / Profile > Privacy & Account > Delete Account** to permanently erase your profile and personal records (or contact ayushgohil7899@gmail.com).
 
-Need help or spotted a billing issue? Email **`[support@example.com]`** with your `@username` (and Order ID + 12-digit UTR for payment queries).
+Need help? Email ayushgohil7899@gmail.com. Never send passwords or verification codes.
 
 ## Share a payment receipt on Android
 
-After a successful payment, tap **Share receipt** in your UPI app and choose **Monetra**. You can also share a screenshot from Photos. Share an image up to 4 MB or payment text. PDF statements are not supported.
+After a successful payment, tap **Share receipt** in your UPI app and choose **Monetra**. You can also share a screenshot from Photos. Share an image up to 3 MB or payment text. PDF statements are not supported.
 
 Check the merchant, amount, date and category. Correct any field or choose **Edit or Split with Friends** for the full editor. Tap **Confirm & add** to save a personal expense. Closing the sheet without confirming discards the draft.
 

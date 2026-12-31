@@ -200,7 +200,7 @@ class RateLimitService {
         remainingToday: 0,
         retryAfter: tomorrow.difference(now),
         reason: isUpgrade
-            ? 'Daily Free limit reached (${quota.dailyLimit} ${action.pluralLabel}/day). Upgrade to Pro for higher limits.'
+            ? 'Daily Free limit reached (${quota.dailyLimit} ${action.pluralLabel}/day). Try again tomorrow.'
             : 'Daily limit reached (${quota.dailyLimit} ${action.pluralLabel}/day). Resets tomorrow.',
         isUpgradeEligible: isUpgrade,
       );

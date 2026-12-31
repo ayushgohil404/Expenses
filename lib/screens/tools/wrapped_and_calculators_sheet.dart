@@ -1,3 +1,4 @@
+import '../../services/launch_config.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -343,7 +344,7 @@ class _WeeklyWrappedSheetState extends State<WeeklyWrappedSheet> {
               message: _narrationFor(_pageIndex),
             ),
 
-            if (!widget.isProUser && widget.onOpenProPlan != null) ...[
+            if (paidPlansEnabled && !widget.isProUser && widget.onOpenProPlan != null) ...[
               const SizedBox(height: 12),
               MonetraProSpotlightRow(
                 title: 'Unlock AI Deep Wrapped in Pro',
@@ -481,7 +482,7 @@ class _FinanceCalculatorsSheetState extends State<FinanceCalculatorsSheet> {
               ),
             ),
 
-            if (!widget.isProUser && widget.onOpenProPlan != null) ...[
+            if (paidPlansEnabled && !widget.isProUser && widget.onOpenProPlan != null) ...[
               const SizedBox(height: 14),
               MonetraProSpotlightRow(
                 title: 'Ask Bunny AI Coach about taxes & loans',

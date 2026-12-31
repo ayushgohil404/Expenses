@@ -182,7 +182,7 @@ void main() {
 
         expect(find.byType(MonetraCoachTourOverlay), findsOneWidget);
         expect(find.text('1 of 7'), findsOneWidget);
-        expect(find.text('Monetra Pro & Global Settings'), findsOneWidget);
+        expect(find.text('Guide & Settings'), findsOneWidget);
         expect(voice.lastSpokenText.value, contains('Welcome to Monetra'));
 
         final expectedTitles = <String>[
@@ -285,7 +285,10 @@ void main() {
           180,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.tap(find.text('Interactive Button Tour'));
+        await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Interactive Button Tour'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Interactive Button Tour'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
 
@@ -361,6 +364,9 @@ void main() {
         250,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Interactive Button Tour'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Interactive Button Tour'));
       await tester.pump();
       expect(tourReplayed, isTrue);

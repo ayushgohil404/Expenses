@@ -409,7 +409,7 @@ void main() {
     await tester.tap(find.text('Next'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Go further with Monetra Pro'), findsOneWidget);
+    expect(find.text('Ready to track your spending?'), findsOneWidget);
     expect(find.text('Daily 9:00 PM Reminder'), findsOneWidget);
     expect(find.byType(SwitchListTile), findsOneWidget);
     expect(find.text('Finish & Open Dashboard'), findsOneWidget);
@@ -459,7 +459,8 @@ void main() {
     expect(find.byType(MonetraBarChart), findsOneWidget);
     expect(find.text('View AI insights'), findsOneWidget);
     expect(find.text('Your Total Spend'), findsOneWidget);
-    expect(find.text('Upgrade to Monetra Pro'), findsOneWidget);
+    expect(find.byTooltip('Open user guide'), findsOneWidget);
+    expect(find.text('Upgrade to Monetra Pro'), findsNothing);
     expect(find.byType(MonetraFloatingBottomDock), findsOneWidget);
 
     // Scroll down to reveal ExpenseTile items in SliverList at 2.0x text scale.
@@ -687,7 +688,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('AiQuickEntrySheet handles voice button, Pro CTA, batch ListTile parsing & reduced motion',
+  testWidgets('AiQuickEntrySheet handles voice button, free launch, batch ListTile parsing & reduced motion',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
@@ -735,7 +736,7 @@ void main() {
     expect(find.text('Quick AI Entry'), findsOneWidget);
     expect(find.text('Start Speaking'), findsOneWidget);
     expect(find.text('8/8 left'), findsOneWidget);
-    expect(find.text('Need 100 AI scans/day?'), findsOneWidget);
+    expect(find.text('Need 100 AI scans/day?'), findsNothing);
     expect(tester.takeException(), isNull);
 
     await tester.enterText(
@@ -859,14 +860,7 @@ void main() {
     );
     expect(find.text('Bunny Coach'), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.text('Unlock 50 AI Coach answers/day'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('Unlock 50 AI Coach answers/day'));
-    await tester.pumpAndSettle();
-    expect(find.text('Unlock 50 AI Coach answers/day'), findsOneWidget);
+    expect(find.text('Unlock 50 AI Coach answers/day'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -1066,7 +1060,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await _verifyA11yGuidelines(tester);
 
-    expect(find.text('Upgrade to Pro'), findsWidgets);
+    expect(find.text('Upgrade to Pro'), findsNothing);
 
     await tester.scrollUntilVisible(
       find.text('Service Provider Health'),

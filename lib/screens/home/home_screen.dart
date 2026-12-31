@@ -1,3 +1,4 @@
+import '../../services/launch_config.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
@@ -1113,13 +1114,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(height: 8),
                       _QuickSheetActionTile(
-                        icon: Icons.workspace_premium_rounded,
-                        title: _activeUser.isProActive
-                            ? 'Monetra Pro Active'
-                            : 'Monetra Pro VIP',
-                        subtitle: _activeUser.isProActive
-                            ? 'View active benefits & AI Coach access'
-                            : 'Unlock unlimited AI scans & daily coach',
+                        icon: Icons.menu_book_rounded,
+                        title: 'User Guide',
+                        subtitle: 'Learn about receipts, splits and voice entry',
                         onTap: () => Navigator.pop(ctx, 'pro'),
                       ),
                     ],
@@ -1600,8 +1597,8 @@ class _HomeScreenState extends State<HomeScreen> {
       CoachTourStep(
         id: 'header',
         targetKey: _tourHeaderActionsKey,
-        title: 'Monetra Pro & Global Settings',
-        description: 'Choose your currency, theme and reminders in Settings. The crown opens Pro.',
+        title: 'Guide & Settings',
+        description: 'Choose your currency, theme and reminders in Settings. The book opens the guide.',
         voiceScript: 'Welcome to Monetra! Start in Settings to choose your currency and set reminders.',
         icon: Icons.tune_rounded,
         mascotPose: BunnyMascotPose.proVip,
@@ -1655,8 +1652,8 @@ class _HomeScreenState extends State<HomeScreen> {
         id: 'dock',
         targetKey: _tourDockKey,
         title: 'Navigation Dock & Quick Menu',
-        description: 'Jump between Home, Splits Calendar & Bills, Bunny AI Coach, Pro VIP, or tap the Grid button for Quick Actions and to replay this tour anytime.',
-        voiceScript: 'Down here, switch tabs across Home, Calendar Bills, AI Coach, and Pro, or tap the grid icon to replay this tour anytime.',
+        description: 'Jump between Home, Splits Calendar & Bills, Bunny AI Coach, Guide, or tap the Grid button for Quick Actions and to replay this tour anytime.',
+        voiceScript: 'Down here, switch tabs across Home, Calendar Bills, AI Coach, and Guide, or tap the grid icon to replay this tour anytime.',
         icon: Icons.grid_view_rounded,
         mascotPose: BunnyMascotPose.hero,
       ),
@@ -1931,7 +1928,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (!_activeUser.isProActive) ...[
+                              if (paidPlansEnabled && !_activeUser.isProActive) ...[
                                 MonetraProSpotlightRow(
                                   title: 'Upgrade to Monetra Pro',
                                   subtitle: '100/day AI scans & Coach insights',
@@ -2078,10 +2075,8 @@ class _HomeScreenState extends State<HomeScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 MonetraHeaderIconButton(
-                  icon: Icons.workspace_premium_rounded,
-                  tooltip: _activeUser.isProActive
-                      ? 'Monetra Pro Active'
-                      : 'Upgrade to Monetra Pro',
+                  icon: Icons.menu_book_rounded,
+                  tooltip: 'Open user guide',
                   highlighted: _activeUser.isProActive,
                   onPressed: _handleOpenProPlan,
                 ),

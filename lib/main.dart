@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'dart:ui';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import 'services/launch_config.dart';
+import 'widgets/simple_markdown_view.dart';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,7 +16,7 @@ import 'models/app_user.dart';
 import 'models/expense.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/username_setup_screen.dart';
-import 'screens/billing/pro_plan_screen.dart';
+
 import 'screens/expense/add_edit_expense_screen.dart';
 import 'screens/expense/ai_coach_sheet.dart';
 import 'screens/expense/itemized_bill_sheet.dart';
@@ -117,9 +121,6 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
   static const String _cloudinaryUploadPreset = String.fromEnvironment(
     'CLOUDINARY_UPLOAD_PRESET',
   );
-  static const String _geminiApiKey = kDebugMode
-      ? String.fromEnvironment('GEMINI_API_KEY')
-      : '';
   static const String _upiMerchantVpa = String.fromEnvironment(
     'UPI_MERCHANT_VPA',
   );
@@ -177,13 +178,9 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
     _aiExpenseService =
         widget.aiExpenseService ??
         AiExpenseService(
-          apiKey: _geminiApiKey,
-          proxyUri: _geminiApiKey.isEmpty && widget.firebaseInitError == null
-              ? Uri.https(
-                  'us-central1-${DefaultFirebaseOptions.currentPlatform.projectId}.cloudfunctions.net',
-                  '/aiGenerateProxy',
-                )
-              : null,
+          apiKey: '',
+          proxyUri: serverEndpoint('ai'),
+          maxImageBytes: 3 * 1024 * 1024,
           idTokenProvider: () async =>
               FirebaseAuth.instance.currentUser?.getIdToken(),
           cloudinaryService: _cloudinaryService,
@@ -211,14 +208,14 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
       _storeBillingService =
           widget.storeBillingService ??
           StoreBillingService(rateLimitService: _rateLimitService);
-      unawaited(_storeBillingService!.init());
+      if (paidPlansEnabled) unawaited(_storeBillingService!.init());
       _serviceHealthService = ServiceHealthService(
         aiExpenseService: _aiExpenseService,
         cloudinaryService: _cloudinaryService,
         notificationService: _notificationService,
         widgetService: _widgetService,
         upiPaymentService: _upiPaymentService!,
-        storeBillingService: _storeBillingService,
+        storeBillingService: paidPlansEnabled ? _storeBillingService : null,
       );
       unawaited(_loadThemePreference());
       unawaited(_bootstrapIntegrations());
@@ -266,6 +263,7 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
   }
 
   Future<void> _bootstrapIntegrations() async {
+    if (kIsWeb) return;
     try {
       await _notificationService.init(
         onNotificationTap: _handleNotificationPayload,
@@ -388,6 +386,12 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
                           onGoogleSignIn: () async {
                             await _authService!.signInWithGoogle();
                           },
+                        );
+                      } else if (!firebaseUser.emailVerified) {
+                        gateChild = _CenteredError(
+                          message: 'Verify your email before signing in. If you registered with Google, use Continue with Google.',
+                          actionLabel: 'Sign out',
+                          onAction: () => unawaited(_handleSignOut()),
                         );
                       } else {
                         gateChild = _UserProfileGate(
@@ -1087,12 +1091,9 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
     await Navigator.push(
       context,
       SmoothPageRoute(
-        builder: (_) => ProPlanScreen(
-          currentUser: widget.user,
-          upiPaymentService: widget.upiPaymentService,
-          storeBillingService: widget.storeBillingService,
-          aiService: widget.aiExpenseService,
-          voiceService: widget.voiceService,
+        builder: (_) => const SimpleMarkdownAssetScreen(
+          title: 'User Guide',
+          assetPath: 'docs/USER_GUIDE.md',
         ),
       ),
     );

@@ -115,7 +115,7 @@ void main() {
       );
       await _tap(tester, find.byTooltip('Account & Settings'));
       await _tap(tester, dock(Icons.auto_awesome_rounded));
-      await _tap(tester, dock(Icons.workspace_premium_rounded));
+      await _tap(tester, dock(Icons.menu_book_rounded));
       await _tap(tester, dock(Icons.calendar_month_rounded));
       expect(find.byType(MonetraWeekCalendarStrip), findsOneWidget);
       await _tap(tester, find.byTooltip('Next week'));
@@ -125,7 +125,7 @@ void main() {
       await _quick(tester, 'Scan Receipt Photo');
       await _quick(tester, 'Itemized Bill Split');
       await _quick(tester, 'EMI, SIP & Tax Calculators');
-      await _quick(tester, 'Monetra Pro VIP');
+      await _quick(tester, 'User Guide');
       expect(calls, [
         'settings',
         'coach',

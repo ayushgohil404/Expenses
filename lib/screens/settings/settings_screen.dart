@@ -1,3 +1,4 @@
+import '../../services/launch_config.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -315,7 +316,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 12),
 
-                StaggeredSlideFade(
+                if (paidPlansEnabled) StaggeredSlideFade(
                   index: 1,
                   child: MonetraProSpotlightRow(
                     title: isPro ? 'Pro VIP Active' : 'Upgrade to Pro',
@@ -356,7 +357,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   runSpacing: 6,
                   children: [
                     _sectionHeader(context, 'AI & Upload Quotas'),
-                    if (!isPro)
+                    if (paidPlansEnabled && !isPro)
                       Material(
                         color: _cobaltBrand,
                         borderRadius: BorderRadius.circular(999),

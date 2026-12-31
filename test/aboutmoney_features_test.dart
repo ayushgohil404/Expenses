@@ -81,7 +81,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.text('Weekly Wrapped'), findsOneWidget);
-      expect(find.text('Unlock AI Deep Wrapped in Pro'), findsOneWidget);
+      expect(find.text('Unlock AI Deep Wrapped in Pro'), findsNothing);
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.text('Next'));

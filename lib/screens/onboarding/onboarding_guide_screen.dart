@@ -75,9 +75,9 @@ class _OnboardingGuideScreenState extends State<OnboardingGuideScreen> {
       pose: BunnyMascotPose.calendar,
     ),
     _OnboardingSlideData(
-      title: 'Go further with Monetra Pro',
+      title: 'Ready to track your spending?',
       narration:
-          'Unlock 100 daily AI parses, itemized splits, and Coach insights.',
+          'Monetra is free. Review your spending with Bunny and choose whether to get a daily reminder.',
       pose: BunnyMascotPose.proVip,
     ),
   ];
@@ -1153,8 +1153,8 @@ class _OnboardingGuideScreenState extends State<OnboardingGuideScreen> {
     const benefits = <({IconData icon, String title, String detail})>[
       (
         icon: Icons.bolt_rounded,
-        title: '100/day AI parses',
-        detail: 'Voice, text, and receipt parsing without daily limits',
+        title: 'Voice and receipt entry',
+        detail: 'Review each draft before you save it.',
       ),
       (
         icon: Icons.receipt_long_rounded,
@@ -1183,7 +1183,7 @@ class _OnboardingGuideScreenState extends State<OnboardingGuideScreen> {
               Semantics(
                 button: true,
                 excludeSemantics: true,
-                label: '3D Bunny mascot. Tap to hear Monetra Pro benefits.',
+                label: '3D Bunny mascot. Tap to hear free features.',
                 child: BunnyMascotStage(
                   voice: widget.voiceService,
                   pose: BunnyMascotPose.proVip,
@@ -1198,7 +1198,7 @@ class _OnboardingGuideScreenState extends State<OnboardingGuideScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Monetra Pro',
+                      'Monetra',
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 17,
@@ -1208,7 +1208,7 @@ class _OnboardingGuideScreenState extends State<OnboardingGuideScreen> {
                     ),
                     SizedBox(height: 4),
                     Text(
-                      'Upgrade anytime from ₹49/mo — no auto-debit.',
+                      'Free to use. AI has daily limits.',
                       style: TextStyle(
                         color: Color(0xFFB3BACB),
                         fontSize: 12.5,

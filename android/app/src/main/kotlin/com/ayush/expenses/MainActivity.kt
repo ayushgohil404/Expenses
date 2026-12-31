@@ -12,7 +12,7 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     companion object {
         private const val SHARE_CHANNEL = "com.ayush.expenses/share_intent"
-        private const val MAX_SHARED_IMAGE_BYTES = 4 * 1024 * 1024
+        private const val MAX_SHARED_IMAGE_BYTES = 3 * 1024 * 1024
     }
 
     private val reader = Executors.newSingleThreadExecutor()
@@ -58,7 +58,7 @@ class MainActivity : FlutterActivity() {
         setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
         reader.execute {
             val payload = runCatching { extractSharedPayload(source, type) }.getOrNull()
-                ?: mapOf("error" to "Could not open this receipt. Share a JPG, PNG or WebP up to 4 MB, or enter the details manually.")
+                ?: mapOf("error" to "Could not open this receipt. Share a JPG, PNG or WebP up to 3 MB, or enter the details manually.")
             runOnUiThread {
                 val channel = shareChannel ?: return@runOnUiThread
                 if (listening) channel.invokeMethod("onSharedPayload", payload)

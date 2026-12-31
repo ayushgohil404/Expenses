@@ -1,5 +1,7 @@
 # Monetra — Global Expense Tracker & Split Ledger
 
+**Current release — free access.** Start with [Vercel and Firebase setup](docs/VERCEL.md). Billing and Firebase Functions below are legacy or optional modules.
+
 Cross-platform **Flutter** app for personal expense tracking, group bill splitting, AI-powered receipt scanning, budgeting, and financial coaching, powered by **Firebase**, **Gemini AI**, **Cloudinary**, and **Google Play Billing / Direct NPCI UPI**.
 
 ![Monetra UI](docs/screenshots/expenses_ui.png)
@@ -82,7 +84,7 @@ docs/
      --dart-define=CLOUDINARY_CLOUD_NAME=your_cloud_name \
      --dart-define=CLOUDINARY_UPLOAD_PRESET=your_unsigned_preset
    ```
-   AI uses the signed-in Firebase callable `aiGenerateProxy` in `us-central1`. Configure `GEMINI_API_KEY` on Firebase and deploy the function before testing live AI. Only debug builds accept a local key override.
+   This free launch uses Vercel API routes for AI, signup verification and account deletion. See [Vercel setup](docs/VERCEL.md) for environment variables and the mobile API origin.
 
 4. **Production Release & Security:**
    Use Android Studio’s bundled JDK for Gradle. Java 17 caused a lint crash in firebase_core on this project. The local release build passed with JBR 25.

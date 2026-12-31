@@ -736,7 +736,7 @@ Never invent digits. If the 12-digit UTR is unreadable, return null.
         isHealthy: false,
         activeModel: model,
         summary: 'API key missing',
-        details: 'Pass --dart-define=GEMINI_API_KEY to enable Gemini AI.',
+        details: 'The AI server has not been configured for this build.',
       );
     }
 
@@ -1398,7 +1398,7 @@ ${recentLines.isEmpty ? 'None' : recentLines}
   void _assertConfigured() {
     if (!isConfigured) {
       throw Exception(
-        'Gemini API key is missing. Run with --dart-define=GEMINI_API_KEY=your_key.',
+        'Gemini API key is missing or the AI server is not configured.',
       );
     }
   }
