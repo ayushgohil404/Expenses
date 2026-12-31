@@ -160,6 +160,27 @@ Future<void> _verifyA11y(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Desktop email dialog opens, switches to signup and closes', (tester) async {
+    await _pumpApp(
+      tester,
+      LoginScreen(
+        onGoogleSignIn: () async {},
+        onEmailSignIn: (_, _) async {},
+      ),
+      size: const Size(1280, 720),
+    );
+    await tester.tap(find.text('Continue with email'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    await tester.tap(find.text('Create an account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Already registered? Sign in'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    _expectNoExceptions(tester);
+  });
+
   const user = AppUser(
     uid: 'u_me',
     email: 'ayush@example.com',

@@ -121,11 +121,16 @@ class _LoginScreenState extends State<LoginScreen> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final maxCardWidth = math.min(312.0, constraints.maxWidth - 40.0);
-              final compactHeight = constraints.maxHeight < 700;
+              final wide = constraints.maxWidth >= 680;
+              final compactHeight = constraints.maxHeight < (wide ? 840 : 700);
 
-              return SingleChildScrollView(
+              final shortDesktop = wide && compactHeight;
+              final content = SingleChildScrollView(
+                padding: wide ? const EdgeInsets.only(bottom: 20) : null,
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  constraints: BoxConstraints(
+                    minHeight: wide ? 0 : constraints.maxHeight,
+                  ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -236,6 +241,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                               bottom: 14,
                                             ),
                                             child: _buildPhonePreviewCard(
+                                              shortDesktop: shortDesktop,
                                               tokens: tokens,
                                               disableAnimations:
                                                   disableAnimations,
@@ -275,9 +281,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         width: double.infinity,
                         decoration: BoxDecoration(
                           color: tokens.surface,
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(32),
-                          ),
+                          borderRadius: wide
+                              ? BorderRadius.circular(28)
+                              : const BorderRadius.vertical(
+                                  top: Radius.circular(32),
+                                ),
                           border: isDark
                               ? const Border(
                                   top: BorderSide(
@@ -312,34 +320,40 @@ class _LoginScreenState extends State<LoginScreen> {
                                           Semantics(
                                             header: true,
                                             child: Text(
-                                              'All your expenses &\nsplits in one place',
+                                              shortDesktop
+                                                  ? 'Track expenses and split bills'
+                                                  : 'All your expenses &\nsplits in one place',
                                               textAlign: TextAlign.center,
                                               style: TextStyle(
                                                 color: tokens.textPrimary,
-                                                fontSize: 26,
+                                                fontSize: shortDesktop
+                                                    ? 22
+                                                    : 26,
                                                 fontWeight: FontWeight.w800,
                                                 height: 1.15,
                                                 letterSpacing: -0.65,
                                               ),
                                             ),
                                           ),
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            'Track personal spend and group splits in one synced multi-currency ledger.',
-                                            textAlign: TextAlign.center,
-                                            style: AppTheme.tabular(
-                                              TextStyle(
-                                                color: tokens.textSecondary,
-                                                fontSize: 14.5,
-                                                height: 1.4,
-                                                fontWeight: FontWeight.w400,
+                                          if (!shortDesktop) ...[
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              'Track personal spend and group splits in one synced multi-currency ledger.',
+                                              textAlign: TextAlign.center,
+                                              style: AppTheme.tabular(
+                                                TextStyle(
+                                                  color: tokens.textSecondary,
+                                                  fontSize: 14.5,
+                                                  height: 1.4,
+                                                  fontWeight: FontWeight.w400,
+                                                ),
                                               ),
                                             ),
-                                          ),
+                                          ],
                                         ],
                                       ),
                                     ),
-                                    const SizedBox(height: 18),
+                                    SizedBox(height: shortDesktop ? 10 : 18),
 
                                     SafeAnimatedSize(
                                       curve: MotionSprings.easeOutExpo,
@@ -459,6 +473,22 @@ class _LoginScreenState extends State<LoginScreen> {
                                         ),
                                         onPressed: _isLoading
                                             ? null
+                                            : wide
+                                            ? () => showDialog<void>(
+                                                context: context,
+                                                barrierDismissible: false,
+                                                builder: (_) => Dialog(
+                                                  child: ConstrainedBox(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                          maxWidth: 460,
+                                                        ),
+                                                    child: EmailSignInSheet(
+                                                      signIn: signIn,
+                                                    ),
+                                                  ),
+                                                ),
+                                              )
                                             : () => showModalBottomSheet<void>(
                                                 context: context,
                                                 useSafeArea: true,
@@ -525,6 +555,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               );
+              if (!wide) return content;
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 500),
+                  child: content,
+                ),
+              );
             },
           ),
         ),
@@ -552,6 +589,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildPhonePreviewCard({
+    required bool shortDesktop,
     required MonetraColors tokens,
     required bool disableAnimations,
   }) {
@@ -752,7 +790,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: MonetraBarChart(
                           points: points,
                           selectedIndex: _selectedMonthIndex,
-                          height: 108,
+                          height: shortDesktop ? 80 : 108,
                           onSelect: (index) {
                             setState(() => _selectedMonthIndex = index);
                           },
