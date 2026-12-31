@@ -8,6 +8,15 @@ function mailConfigured() {
 async function sendCode(email, code) {
   const { BREVO_API_KEY, SMTP_HOST, SMTP_PORT = '587', SMTP_USER, SMTP_PASS,
     MAIL_FROM = 'ayushgohil7899@gmail.com' } = process.env;
+  if (!/^\d{6}$/.test(code)) throw Error('Invalid signup code');
+  const html = `<div style="max-width:480px;margin:auto;padding:28px;font:16px/1.6 Arial,sans-serif;color:#0d0e12;background:#fff">
+    <strong style="font-size:21px;color:#2563eb">Monetra</strong>
+    <h1 style="font-size:24px;margin:24px 0 8px">Verify your email</h1>
+    <p>Enter this code in Monetra to finish creating your account.</p>
+    <div style="background:#eaf0ff;text-align:center;padding:16px;font:bold 32px monospace;letter-spacing:5px">${code}</div>
+    <p>Your code expires in 10 minutes. Never share it with anyone.</p>
+    <p style="font-size:14px;color:#545966">If you didn’t request this code, you can ignore this email.</p>
+  </div>`;
   const subject = 'Verify your Monetra email';
   const text = 'Your Monetra signup code is ' + code +
     '. It expires in 10 minutes. Never share this code. If you did not request it, ignore this email.';
@@ -17,7 +26,7 @@ async function sendCode(email, code) {
       headers: { 'api-key': BREVO_API_KEY, 'content-type': 'application/json' },
       body: JSON.stringify({
         sender: { name: 'Monetra', email: MAIL_FROM },
-        to: [{ email }], subject, textContent: text
+        to: [{ email }], subject, textContent: text, htmlContent: html
       }),
       signal: AbortSignal.timeout(12000)
     });
@@ -31,7 +40,7 @@ async function sendCode(email, code) {
   });
   await transport.sendMail({
     from: { name: 'Monetra', address: MAIL_FROM }, to: { address: email, name: '' },
-    subject, text
+    subject, text, html
   });
 }
 module.exports = { mailConfigured, sendCode };

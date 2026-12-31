@@ -16,8 +16,17 @@ module.exports=endpoint(async(req,res)=>{
       ['mail-hour:'+email,5,3600000],['mail-minute:'+email,1,60000]
     ])) return res.status(429).end();
     const otp=String(randomInt(100000,1000000));
-    await ref.set({proof:digest(email+':'+otp),expires:Date.now()+600000,attempts:0});
-    await sendCode(email,otp);
+    const proof=digest(email+':'+otp);
+    await ref.set({proof,expires:Date.now()+600000,attempts:0});
+    try {
+      await sendCode(email,otp);
+    } catch (error) {
+      // A delayed failure must not invalidate a newer resend.
+      await db.runTransaction(async tx=>{
+        if ((await tx.get(ref)).data()?.proof===proof) tx.delete(ref);
+      });
+      throw error;
+    }
     return res.json({ok:true});
   }
   if(typeof code!=='string'||!/^\d{6}$/.test(code)||typeof password!=='string'||password.length<8||password.length>128) return res.status(400).end();

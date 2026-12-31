@@ -44,6 +44,9 @@ test('a verified signup requires the emailed code and consumes it once',async t=
   for(const doc of docs.values())doc.expires=0;
   assert.equal(await call({...verify,code:message.text.match(/\d{6}/)[0]}),401);
   assert.equal(users.length,1);
+  mail.createTransport.mock.mockImplementation(()=>({sendMail:async()=>{throw Error('offline')}}));
+  assert.equal(await call({action:'send'}),503);
+  assert.equal(docs.size,0);
 });
 
 test('unauthenticated API requests cannot trigger deletion or AI',async()=>{
@@ -64,6 +67,8 @@ test('Brevo delivery uses the verified sender and recipient and checks failure',
     const message=JSON.parse(options.body);
     assert.equal(message.to[0].email,'recipient@example.invalid');
     assert.match(message.textContent,/123456/);
+    assert.match(message.htmlContent,/123456/);
+    assert.match(message.htmlContent,/10 minutes/);
     return {ok:true};
   });
   await sendCode('recipient@example.invalid','123456');
