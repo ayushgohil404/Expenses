@@ -19,7 +19,7 @@ test('a verified signup requires the emailed code and consumes it once',async t=
   t.mock.method(common,'services',()=>({db,auth:{createUser:data=>users.push(data)}}));
   t.mock.method(common,'reserve',async()=>true);
   t.mock.method(mail,'createTransport',()=>({sendMail:data=>{message=data}}));
-  Object.assign(process.env,{SMTP_HOST:'test.invalid',SMTP_USER:'test',SMTP_PASS:'test',MONETRA_SERVER_SECRET:'fixture-only-not-a-production-secret'});
+  Object.assign(process.env,{BREVO_API_KEY:"",SMTP_HOST:'test.invalid',SMTP_USER:'test',SMTP_PASS:'test',MONETRA_SERVER_SECRET:'fixture-only-not-a-production-secret'});
   const handle=require(signupPath);
   const call=async body=>{
     let status=200;
@@ -53,4 +53,20 @@ test('unauthenticated API requests cannot trigger deletion or AI',async()=>{
     {setHeader(){},status(n){status=n;return this},end(){}});
     assert.ok([400,401].includes(status));
   }
+});
+
+test('Brevo delivery uses the verified sender and recipient and checks failure',async t=>{
+  const {sendCode}=require('./mail');
+  process.env.BREVO_API_KEY='test-only';
+  const send=t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(url,'https://api.brevo.com/v3/smtp/email');
+    assert.equal(options.headers['api-key'],'test-only');
+    const message=JSON.parse(options.body);
+    assert.equal(message.to[0].email,'recipient@example.invalid');
+    assert.match(message.textContent,/123456/);
+    return {ok:true};
+  });
+  await sendCode('recipient@example.invalid','123456');
+  send.mock.mockImplementation(async()=>({ok:false}));
+  await assert.rejects(sendCode('recipient@example.invalid','123456'));
 });

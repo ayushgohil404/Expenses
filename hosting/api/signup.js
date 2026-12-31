@@ -1,5 +1,5 @@
 const {randomInt,timingSafeEqual} = require('node:crypto');
-const nodemailer = require('nodemailer');
+const {sendCode,mailConfigured}=require('../server/mail');
 const {services,digest,endpoint,reserve}=require('../server/common');
 
 module.exports=endpoint(async(req,res)=>{
@@ -9,8 +9,7 @@ module.exports=endpoint(async(req,res)=>{
   const {db,auth}=services();
   const ref=db.collection('_signupCodes').doc(digest(email));
   if(action==='send'){
-    const {SMTP_HOST,SMTP_PORT='587',SMTP_USER,SMTP_PASS}=process.env;
-    if(!SMTP_HOST||!SMTP_USER||!SMTP_PASS) return res.status(503).end();
+    if(!mailConfigured()) return res.status(503).end();
     const ip=req.headers['x-real-ip']||req.socket?.remoteAddress||'unknown';
     if(!await reserve(db,[
       ['mail-global',300,86400000],['mail-ip:'+ip,15,3600000],
@@ -18,14 +17,7 @@ module.exports=endpoint(async(req,res)=>{
     ])) return res.status(429).end();
     const otp=String(randomInt(100000,1000000));
     await ref.set({proof:digest(email+':'+otp),expires:Date.now()+600000,attempts:0});
-    const transport=nodemailer.createTransport({host:SMTP_HOST,port:Number(SMTP_PORT),
-      secure:SMTP_PORT==='465',requireTLS:true,auth:{user:SMTP_USER,pass:SMTP_PASS},
-      connectionTimeout:10000,socketTimeout:15000});
-    await transport.sendMail({
-      from:'Monetra <ayushgohil7899@gmail.com>',to:{address:email,name:''},
-      subject:'Verify your Monetra email',
-      text:'Your Monetra signup code is '+otp+'. It expires in 10 minutes. Never share this code. If you did not request it, ignore this email.'
-    });
+    await sendCode(email,otp);
     return res.json({ok:true});
   }
   if(typeof code!=='string'||!/^\d{6}$/.test(code)||typeof password!=='string'||password.length<8||password.length>128) return res.status(400).end();

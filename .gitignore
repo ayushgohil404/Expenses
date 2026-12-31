@@ -74,3 +74,6 @@ test_range.dart
 
 /.playwright-cli/
 /output/playwright/
+
+/dist/
+/node_modules/

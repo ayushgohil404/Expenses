@@ -1,6 +1,8 @@
 # Monetra free launch on Vercel
 
-The deployment folder is `hosting/`. It includes a compiled Flutter web app in `public/` and Node functions in `api/`. Upload only the contents of the prepared archive to a new repository or deploy from the prepared folder. The compiled public directory is generated and ignored in the Flutter repository.
+For automatic deployment from GitHub, use the repository root and main branch with default project overrides. Vercel assembles the site from hosting/runtime and public assets without installing Flutter. After Flutter changes run ./tool/build_web.sh and include the refreshed hosting/runtime in your commit. Add montera-sand.vercel.app to Firebase Authentication authorized domains. Follow steps 2–6 below.
+
+For standalone deployment, the deployment folder is `hosting/`. It includes a compiled Flutter web app in `public/` and Node functions in `api/`. Upload only the contents of the prepared archive to a new repository or deploy from the prepared folder. The compiled public directory is generated and ignored in the Flutter repository.
 
 ## First deployment
 
@@ -18,12 +20,13 @@ The deployment folder is `hosting/`. It includes a compiled Flutter web app in `
 | FIREBASE_SERVICE_ACCOUNT_JSON | Entire JSON for a dedicated server identity in expensestracker-8ec7e with Firebase Authentication user management and Firestore data access. Use a least-privilege identity. This is separate from the web Firebase configuration. |
 | MONETRA_SERVER_SECRET | A unique random secret at least 32 characters long. Generate locally with openssl rand -hex 32. Keep it stable across instances. |
 | GEMINI_API_KEY | Your Gemini API key. Replace it if previously shipped in a client or shared publicly. Review model availability and usage budgets. |
+| BREVO_API_KEY | Brevo transactional email key. Verify ayushgohil7899@gmail.com as sender first. Skip all SMTP settings when using Brevo. |
 | SMTP_HOST | Your sending provider’s SMTP hostname. |
 | SMTP_PORT | 587 for STARTTLS or 465 for implicit TLS. |
 | SMTP_USER | Provider-issued SMTP login. |
 | SMTP_PASS | Provider-issued SMTP key or app password. Do not use your ordinary mailbox password. |
 
-Authorize ayushgohil7899@gmail.com as the sender with the actual SMTP service. If the provider requires a domain mailbox, update the From address in api/signup.js. The app caps send attempts at 300 per UTC day across users, 15 per IP per hour, and five per address per hour with a one-per-minute window. Actual provider allowances can differ. Email codes expire in ten minutes and allow five attempts. Consider additional abuse protection for public traffic.
+Authorize ayushgohil7899@gmail.com as the sender with the actual SMTP service. If the provider requires a domain mailbox, set MAIL_FROM on Vercel. The app caps send attempts at 300 per UTC day across users, 15 per IP per hour, and five per address per hour with a one-per-minute window. Actual provider allowances can differ. Email codes expire in ten minutes and allow five attempts. Consider additional abuse protection for public traffic.
 
 ## Public URLs
 
