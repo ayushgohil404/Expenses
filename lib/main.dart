@@ -383,6 +383,11 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
                           key: const ValueKey('auth_login'),
                           voiceService: _voiceService,
                           onEmailSignIn: _authService!.signInWithEmail,
+                          onGoogleRedirect: kIsWeb
+                              ? () => FirebaseAuth.instance.signInWithRedirect(
+                                  GoogleAuthProvider(),
+                                )
+                              : null,
                           onGoogleSignIn: () async {
                             await _authService!.signInWithGoogle();
                           },

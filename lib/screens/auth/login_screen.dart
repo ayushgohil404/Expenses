@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'email_sign_in_sheet.dart';
 
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,12 +20,14 @@ import '../../widgets/simple_markdown_view.dart';
 /// 3D Bunny Mascot with an interactive live ledger & bar-chart preview.
 class LoginScreen extends StatefulWidget {
   final Future<void> Function() onGoogleSignIn;
+  final Future<void> Function()? onGoogleRedirect;
   final Future<void> Function(String email, String password)? onEmailSignIn;
   final VoiceAssistantService? voiceService;
 
   const LoginScreen({
     super.key,
     required this.onGoogleSignIn,
+    this.onGoogleRedirect,
     this.onEmailSignIn,
     this.voiceService,
   });
@@ -35,6 +38,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
+  bool _useRedirect = false;
   String? _errorMessage;
   bool _previewSplitMode = true;
   int _selectedMonthIndex = 2;
@@ -65,7 +69,27 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      await widget.onGoogleSignIn();
+      await (_useRedirect ? widget.onGoogleRedirect! : widget.onGoogleSignIn)();
+    } on FirebaseAuthException catch (error) {
+      if (!mounted) return;
+      if (error.code == 'popup-closed-by-user' ||
+          error.code == 'cancelled-popup-request') {
+        return;
+      }
+      setState(() {
+        _useRedirect =
+            error.code == 'popup-blocked' && widget.onGoogleRedirect != null;
+        _errorMessage = switch (error.code) {
+          'popup-blocked' =>
+            _useRedirect
+                ? 'Your browser blocked the Google window. Continue in this tab or open Monetra in Chrome or Safari.'
+                : 'Allow popups for Monetra, then try again.',
+          'unauthorized-domain' => 'Google sign-in is not enabled for this website. Please contact support.',
+          'network-request-failed' => 'Check your connection and try again.',
+          _ =>
+            'Google sign-in failed. Try opening Monetra in Chrome or Safari.',
+        };
+      });
     } on AuthCancelledException {
       // User dismissed the Google account picker intentionally; fail silently.
     } catch (error) {
@@ -441,6 +465,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                                 child: Text(
                                                   _isLoading
                                                       ? 'Signing in...'
+                                                      : _useRedirect
+                                                      ? 'Continue in this tab'
                                                       : 'Continue with Google',
                                                   textAlign: TextAlign.center,
                                                   maxLines: 2,

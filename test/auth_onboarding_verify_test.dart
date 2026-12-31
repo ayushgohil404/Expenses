@@ -14,6 +14,7 @@ import 'package:expenses/services/service_health_service.dart';
 import 'package:expenses/services/upi_payment_service.dart';
 import 'package:expenses/services/voice_assistant_service.dart';
 import 'package:expenses/theme/app_theme.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -160,6 +161,26 @@ Future<void> _verifyA11y(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Blocked Google popup offers same-tab continuation', (tester) async {
+    var redirects = 0;
+    await _pumpApp(
+      tester,
+      LoginScreen(
+        onGoogleSignIn: () async => throw FirebaseAuthException(code: 'popup-blocked'),
+        onGoogleRedirect: () async { redirects++; },
+      ),
+    );
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(redirects, 0);
+    final retry = find.text('Continue in this tab');
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(redirects, 1);
+  });
+
   testWidgets('Desktop email dialog opens, switches to signup and closes', (tester) async {
     await _pumpApp(
       tester,
