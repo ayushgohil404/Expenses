@@ -14,27 +14,27 @@ import 'motion_primitives.dart';
 /// Semantic pose variations for our 3D Bunny Mascot across every Monetra screen.
 enum BunnyMascotPose {
   hero(
-    assetPath: 'assets/images/mascot/bunny_hero.jpg',
+    assetPath: 'assets/images/mascot/bunny_hero.png',
     isDarkBackdrop: false,
     semanticsLabel: '3D Bunny mascot smiling warmly',
   ),
   voiceGuide(
-    assetPath: 'assets/images/mascot/bunny_voice_guide.jpg',
+    assetPath: 'assets/images/mascot/bunny_voice_guide.png',
     isDarkBackdrop: false,
     semanticsLabel: '3D Bunny mascot wearing a headset and guiding by voice',
   ),
   handleBadge(
-    assetPath: 'assets/images/mascot/bunny_handle_badge.jpg',
+    assetPath: 'assets/images/mascot/bunny_handle_badge.png',
     isDarkBackdrop: false,
     semanticsLabel: '3D Bunny mascot holding an at-handle badge',
   ),
   calendar(
-    assetPath: 'assets/images/mascot/bunny_calendar.jpg',
+    assetPath: 'assets/images/mascot/bunny_calendar.png',
     isDarkBackdrop: false,
-    semanticsLabel: '3D Bunny mascot with calendar tile giving a thumbs up',
+    semanticsLabel: '3D Bunny mascot holding a checked calendar',
   ),
   proVip(
-    assetPath: 'assets/images/mascot/bunny_pro_vip.jpg',
+    assetPath: 'assets/images/mascot/bunny_pro_vip.png',
     isDarkBackdrop: true,
     semanticsLabel: '3D Bunny mascot wearing a crown and holding a Pro pass',
   );
@@ -129,23 +129,15 @@ class _BunnyMascotStageState extends State<BunnyMascotStage>
     final tokens = AppTheme.tokensOf(context);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final borderRadius = widget.borderRadius ?? BorderRadius.circular(24);
-    final frameBg = switch (pose) {
-      BunnyMascotPose.hero => const Color(0xFFDADBE2),
-      BunnyMascotPose.proVip => tokens.obsidian,
-      _ => Colors.white,
-    };
-
     final image = Image.asset(
       pose.assetPath,
       width: widget.size,
       height: widget.size,
-      // Preserve the ears and chin of the taller portrait.
-      fit: pose == BunnyMascotPose.hero ? BoxFit.contain : BoxFit.cover,
+      fit: BoxFit.contain,
       semanticLabel: pose.semanticsLabel,
       errorBuilder: (context, error, stack) => Container(
         width: widget.size,
         height: widget.size,
-        color: frameBg,
         alignment: Alignment.center,
         child: Icon(
           Icons.pets_rounded,
@@ -162,17 +154,12 @@ class _BunnyMascotStageState extends State<BunnyMascotStage>
       width: widget.size,
       height: widget.size,
       decoration: BoxDecoration(
-        color: frameBg,
         shape: widget.circular ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: widget.circular ? null : borderRadius,
-        border: Border.all(
-          color: speaking ? tokens.cobalt : tokens.hairline,
-          width: speaking ? 2.0 : 1.0,
-        ),
+        border: speaking ? Border.all(color: tokens.cobalt, width: 2) : null,
       ),
-      child: widget.circular
-          ? ClipOval(child: image)
-          : ClipRRect(borderRadius: borderRadius, child: image),
+      // The transparent silhouette is already inset. A circular mask cuts the ears.
+      child: image,
     );
 
     final entered = disableAnimations

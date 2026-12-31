@@ -236,7 +236,7 @@ void main() {
       expect(tester.getSize(finder).aspectRatio, 1);
       expect(
         tester.widget<Image>(finder).fit,
-        pose == BunnyMascotPose.hero ? BoxFit.contain : BoxFit.cover,
+        BoxFit.contain,
       );
     }
     expect(find.byIcon(Icons.pets_rounded), findsNothing);
