@@ -2,6 +2,16 @@ const {randomInt,timingSafeEqual} = require('node:crypto');
 const {sendCode,mailConfigured}=require('../server/mail');
 const {services,digest,endpoint,reserve}=require('../server/common');
 
+let health;
+async function checkDelivery(){
+  try {
+    await services().db.collection('_serverLimits').doc('healthcheck').get();
+  } catch {return 'database';}
+  try {
+    await sendCode('check@example.invalid','123456',true);
+  } catch(e) {return [401,403].includes(e.status)?'provider-authorization':'provider';}
+  return null;
+}
 module.exports=endpoint(async(req,res)=>{
   const {action,code,password}=req.body||{};
   // A local configuration check only. No user data, mail or database calls.
@@ -9,6 +19,11 @@ module.exports=endpoint(async(req,res)=>{
     try { services(); } catch { return res.status(503).json({error:'account-service'}); }
     try { digest('ready'); } catch { return res.status(503).json({error:'verification-service'}); }
     if(!mailConfigured()) return res.status(503).json({error:'delivery-service'});
+    if(process.env.BREVO_API_KEY){
+      health ??= checkDelivery();
+      const error=await health;
+      if(error) return res.status(503).json({error});
+    }
     return res.json({ok:true});
   }
   const email=typeof req.body?.email==='string' ? req.body.email.trim().toLowerCase() : '';

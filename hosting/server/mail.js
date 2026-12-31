@@ -5,7 +5,7 @@ function mailConfigured() {
   return Boolean(BREVO_API_KEY || (SMTP_HOST && SMTP_USER && SMTP_PASS));
 }
 
-async function sendCode(email, code) {
+async function sendCode(email, code, sandbox = false) {
   const { BREVO_API_KEY, SMTP_HOST, SMTP_PORT = '587', SMTP_USER, SMTP_PASS,
     MAIL_FROM = 'ayushgohil7899@gmail.com' } = process.env;
   if (!/^\d{6}$/.test(code)) throw Error('Invalid signup code');
@@ -25,6 +25,7 @@ async function sendCode(email, code) {
       method: 'POST',
       headers: { 'api-key': BREVO_API_KEY.trim(), 'content-type': 'application/json' },
       body: JSON.stringify({
+        ...(sandbox ? {headers:{'X-Sib-Sandbox':'drop'}} : {}),
         sender: { name: 'Monetra', email: MAIL_FROM },
         to: [{ email }], subject, textContent: text, htmlContent: html
       }),
@@ -32,10 +33,11 @@ async function sendCode(email, code) {
     });
     if (!response.ok) {
       console.error('Brevo delivery failed', response.status);
-      throw Error('Email delivery failed');
+      throw Object.assign(Error('Email delivery failed'),{status:response.status});
     }
     return;
   }
+  if (sandbox) throw Error('No sandbox');
   const transport = nodemailer.createTransport({
     host: SMTP_HOST, port: Number(SMTP_PORT), secure: SMTP_PORT === '465',
     requireTLS: true, auth: { user: SMTP_USER, pass: SMTP_PASS },
