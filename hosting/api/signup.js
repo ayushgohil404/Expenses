@@ -4,6 +4,13 @@ const {services,digest,endpoint,reserve}=require('../server/common');
 
 module.exports=endpoint(async(req,res)=>{
   const {action,code,password}=req.body||{};
+  // A local configuration check only. No user data, mail or database calls.
+  if(action==='ready'){
+    try { services(); } catch { return res.status(503).json({error:'account-service'}); }
+    try { digest('ready'); } catch { return res.status(503).json({error:'verification-service'}); }
+    if(!mailConfigured()) return res.status(503).json({error:'delivery-service'});
+    return res.json({ok:true});
+  }
   const email=typeof req.body?.email==='string' ? req.body.email.trim().toLowerCase() : '';
   if(!/^[^\s@<>,;:"]+@[^\s@<>,;:"]+\.[^\s@<>,;:"]+$/.test(email)||email.length>254||!['send','verify'].includes(action)) return res.status(400).end();
   const {db,auth}=services();
@@ -20,12 +27,12 @@ module.exports=endpoint(async(req,res)=>{
     await ref.set({proof,expires:Date.now()+600000,attempts:0});
     try {
       await sendCode(email,otp);
-    } catch (error) {
+    } catch {
       // A delayed failure must not invalidate a newer resend.
       await db.runTransaction(async tx=>{
         if ((await tx.get(ref)).data()?.proof===proof) tx.delete(ref);
       });
-      throw error;
+      return res.status(502).json({error:'delivery-failed'});
     }
     return res.json({ok:true});
   }

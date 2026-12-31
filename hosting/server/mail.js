@@ -23,14 +23,17 @@ async function sendCode(email, code) {
   if (BREVO_API_KEY) {
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
-      headers: { 'api-key': BREVO_API_KEY, 'content-type': 'application/json' },
+      headers: { 'api-key': BREVO_API_KEY.trim(), 'content-type': 'application/json' },
       body: JSON.stringify({
         sender: { name: 'Monetra', email: MAIL_FROM },
         to: [{ email }], subject, textContent: text, htmlContent: html
       }),
       signal: AbortSignal.timeout(12000)
     });
-    if (!response.ok) throw Error('Email delivery failed');
+    if (!response.ok) {
+      console.error('Brevo delivery failed', response.status);
+      throw Error('Email delivery failed');
+    }
     return;
   }
   const transport = nodemailer.createTransport({

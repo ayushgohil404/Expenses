@@ -27,6 +27,9 @@ test('a verified signup requires the emailed code and consumes it once',async t=
       {setHeader(){},status(n){status=n;return this},end(){},json(){}});
     return status;
   };
+  assert.equal(await call({action:'ready'}),200);
+  assert.equal(docs.size,0);
+  assert.equal(message,undefined);
   assert.equal(await call({action:'send'}),200);
   const code=message.text.match(/\d{6}/)[0];
   assert.equal(users.length,0);
@@ -45,7 +48,7 @@ test('a verified signup requires the emailed code and consumes it once',async t=
   assert.equal(await call({...verify,code:message.text.match(/\d{6}/)[0]}),401);
   assert.equal(users.length,1);
   mail.createTransport.mock.mockImplementation(()=>({sendMail:async()=>{throw Error('offline')}}));
-  assert.equal(await call({action:'send'}),503);
+  assert.equal(await call({action:'send'}),502);
   assert.equal(docs.size,0);
 });
 

@@ -5,7 +5,12 @@ const { createHmac } = require('node:crypto');
 
 function services() {
   if (!getApps().length) {
-    const account = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+    let account = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON.trim());
+    // Accept JSON copied from an environment export as a quoted JSON string.
+    if (typeof account === 'string') account = JSON.parse(account);
+    if (typeof account.private_key === 'string') {
+      account.private_key = account.private_key.replace(/\\n/g, '\n');
+    }
     if (account.project_id !== 'expensestracker-8ec7e') throw Error('Wrong Firebase project');
     initializeApp({credential:cert(account)});
   }
