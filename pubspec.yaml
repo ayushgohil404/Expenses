@@ -1,8 +1,6 @@
 name: expenses
-description: "A new Flutter project."
-# The following line prevents the package from being accidentally published to
-# pub.dev using `flutter pub publish`. This is preferred for private packages.
-publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+description: "Personal expense tracker and group bill splitter with Gemini AI, rate limiting, Google Play Billing, and UPI Pro plans."
+publish_to: 'none'
 
 # The following defines the version and build number for your application.
 # A version number is three numbers separated by dots, like 1.2.43
@@ -30,11 +28,25 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  material_ui: ^1.1.0
-
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
+  material_ui: ^1.14.0
   cupertino_icons: ^1.0.8
+  firebase_core: ^5.3.0
+  firebase_auth: ^7.2.0
+  cloud_firestore: ^7.3.0
+  google_sign_in: ^6.2.0
+  http: ^1.7.0
+  http_parser: ^4.1.0
+  image_picker: ^1.2.4
+  flutter_local_notifications: ^19.0.0
+  timezone: ^0.10.1
+  flutter_timezone: ^5.1.1
+  home_widget: ^0.11.0
+  url_launcher: ^6.3.3
+  qr_flutter: ^4.1.0
+  shared_preferences: ^2.5.6
+  flutter_tts: ^4.2.5
+  speech_to_text: ^7.5.0
+  in_app_purchase: ^3.3.2
 
 dev_dependencies:
   flutter_test:
@@ -57,6 +69,12 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/images/mascot/
+    - docs/PRIVACY_POLICY.md
+    - docs/TERMS_AND_CONDITIONS.md
+    - docs/USER_GUIDE.md
 
   # To add assets to your application, add an assets section, like this:
   # assets:

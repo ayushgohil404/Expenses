@@ -1,0 +1,234 @@
+import 'dart:typed_data';
+
+import 'package:expenses/models/app_user.dart';
+import 'package:expenses/models/budget_models.dart';
+import 'package:expenses/models/expense.dart';
+import 'package:expenses/models/expense_draft.dart';
+import 'package:expenses/screens/tools/shared_receipt_auto_sheet.dart';
+import 'package:expenses/screens/tools/wrapped_and_calculators_sheet.dart';
+import 'package:expenses/services/budget_service.dart';
+import 'package:expenses/services/share_to_track_service.dart';
+import 'package:expenses/services/voice_assistant_service.dart';
+import 'package:expenses/theme/app_theme.dart';
+import 'package:expenses/widgets/monetra_kit.dart';
+import 'package:expenses/widgets/motion_primitives.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Widget _wrapTest(
+  Widget child, {
+  ThemeMode themeMode = ThemeMode.light,
+  double textScale = 1.0,
+}) {
+  return MediaQuery(
+    data: MediaQueryData(
+      size: const Size(390, 844),
+      textScaler: TextScaler.linear(textScale),
+    ),
+    child: MaterialApp(
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: themeMode,
+      home: Scaffold(body: child),
+    ),
+  );
+}
+
+void main() {
+  testWidgets(
+    'WeeklyWrappedSheet & FinanceCalculatorsSheet render and compute',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final voice = VoiceAssistantService(enablePlatformAudio: false);
+      addTearDown(voice.dispose);
+
+      await tester.pumpWidget(
+        _wrapTest(
+          WeeklyWrappedSheet(
+            voiceService: voice,
+            isProUser: false,
+            onOpenProPlan: () {},
+            summary: const WeeklyWrappedSummary(
+              thisWeekTotalPaise: 245000,
+              lastWeekTotalPaise: 200000,
+              entryCount: 6,
+              topCategory: ExpenseCategory.food,
+              topCategoryPaise: 125000,
+              peakDayLabel: 'Friday',
+              peakDayPaise: 85000,
+              splitCount: 2,
+              netSplitDeltaPaise: 42000,
+            ),
+            pacing: const BudgetPacingSnapshot(
+              monthlyLimitPaise: 2000000,
+              spentThisMonthPaise: 600000,
+              remainingThisMonthPaise: 1400000,
+              safeDailyAllowancePaise: 100000,
+              idealDailyRatePaise: 66666,
+              actualDailyRatePaise: 40000,
+              remainingDaysInMonth: 14,
+              progressFraction: 0.30,
+              isOverPace: false,
+              projectedMonthTotalPaise: 1200000,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('Weekly Wrapped'), findsOneWidget);
+      expect(find.text('Unlock AI Deep Wrapped in Pro'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('2 / 3'), findsOneWidget);
+
+      await tester.pumpWidget(
+        _wrapTest(
+          FinanceCalculatorsSheet(isProUser: false, onOpenProPlan: () {}),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Estimated Monthly EMI'), findsOneWidget);
+
+      await tester.tap(find.text('Tax Regime'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.textContaining('Regime Recommended'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'SharedReceiptAutoSheet requires confirmation and saves the edited amount',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      Expense? savedExpense;
+      final voice = VoiceAssistantService(enablePlatformAudio: false);
+      addTearDown(voice.dispose);
+
+      await tester.pumpWidget(
+        _wrapTest(
+          SharedReceiptAutoSheet(
+            payload: SharedExpensePayload(
+              sharedText: 'Paid Rs.420 to Third Wave Coffee via UPI',
+              receivedAt: DateTime(2026, 4, 16),
+            ),
+            currentUser: const AppUser(
+              uid: 'u_me',
+              email: 'ayush@example.com',
+              username: 'ayush',
+              displayName: 'Ayush',
+            ),
+            voiceService: voice,
+            onParseImageBytes: (Uint8List _, String? _) async => null,
+            onParseText: (String _) async => const ExpenseDraft(
+              title: 'Third Wave Coffee',
+              totalPaise: 42000,
+              category: ExpenseCategory.food,
+            ),
+            onSaveExpense: (e) async {
+              savedExpense = e;
+            },
+            generateExpenseId: () => 'shared_01',
+            onOpenEditor: (_) {},
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+
+      expect(find.text('Third Wave Coffee'), findsOneWidget);
+      expect(find.textContaining('₹420'), findsWidgets);
+
+      expect(savedExpense, isNull);
+      await tester.enterText(find.byType(TextFormField).last, '425.50');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.textContaining('Confirm & add'));
+      await tester.tap(find.textContaining('Confirm & add'));
+      await tester.pump(const Duration(milliseconds: 800));
+      // Flush AnimatedSuccessOverlay timer (1650ms)
+      await tester.pump(const Duration(milliseconds: 2000));
+
+      expect(savedExpense, isNotNull);
+      expect(savedExpense!.title, 'Third Wave Coffee');
+      expect(savedExpense!.totalPaise, 42550);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'MonetraDailyPacingCard, HoldToDeleteButton, AvatarFanStack & MonetraProgressButton work cleanly',
+    (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      var editTapped = false;
+      var wrappedTapped = false;
+      var deleteConfirmed = false;
+      var progressTapped = false;
+
+      await tester.pumpWidget(
+        _wrapTest(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MonetraDailyPacingCard(
+                pacing: BudgetService().computePacing(
+                  expenses: const [],
+                  currentUid: 'u1',
+                  config: const BudgetConfig(monthlyLimitPaise: 1500000),
+                ),
+                onEditBudget: () => editTapped = true,
+                onOpenWrapped: () => wrappedTapped = true,
+              ),
+              const SizedBox(height: 12),
+              const AvatarFanStack(labels: ['Ayush', 'Rahul', 'Priya']),
+              const SizedBox(height: 12),
+              MonetraProgressButton(
+                label: 'Save Entry',
+                onPressed: () => progressTapped = true,
+              ),
+              const SizedBox(height: 12),
+              HoldToDeleteButton(
+                holdDuration: const Duration(milliseconds: 150),
+                onConfirmed: () => deleteConfirmed = true,
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Safe to spend today'), findsOneWidget);
+      await tester.tap(find.text('Wrapped'));
+      await tester.tap(find.text('Set cap'));
+      await tester.tap(find.text('Save Entry'));
+      await tester.tap(find.byType(AvatarFanStack));
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(wrappedTapped, isTrue);
+      expect(editTapped, isTrue);
+      expect(progressTapped, isTrue);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(HoldToDeleteButton)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(deleteConfirmed, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

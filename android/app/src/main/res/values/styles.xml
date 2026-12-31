@@ -15,4 +15,28 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+
+    <!-- Smooth popup window transition for QuickAddExpenseActivity -->
+    <style name="QuickAddWindowAnim" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/quick_add_enter</item>
+        <item name="android:windowExitAnimation">@anim/quick_add_exit</item>
+        <item name="android:activityOpenEnterAnimation">@anim/quick_add_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/quick_add_exit</item>
+        <item name="android:taskOpenEnterAnimation">@anim/quick_add_enter</item>
+        <item name="android:taskCloseExitAnimation">@anim/quick_add_exit</item>
+    </style>
+
+    <!-- Translucent floating overlay theme for home-screen quick-add popup -->
+    <style name="QuickAddDialogTheme" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.45</item>
+        <item name="android:windowAnimationStyle">@style/QuickAddWindowAnim</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

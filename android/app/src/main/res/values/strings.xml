@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label">Monetra</string>
+    <string name="widget_description">See your spend and quickly add a Personal or Split expense.</string>
+    <string name="widget_personal_label">Personal spend</string>
+    <string name="widget_btn_personal">Personal</string>
+    <string name="widget_btn_split">Split</string>
+    <string name="widget_default_total">₹0.00</string>
+    <string name="widget_default_split">All settled</string>
+    <string name="widget_default_insight">Syncing spending insights…</string>
+    <string name="widget_insight_signed_out">Open Monetra to sign in</string>
+
+    <string name="quick_add_title_personal">Add expense</string>
+    <string name="quick_add_title_split">Split bill</string>
+    <string name="quick_add_hint_title">What did you pay for?</string>
+    <string name="quick_add_hint_amount">0.00</string>
+    <string name="quick_add_label_category">Category</string>
+    <string name="quick_add_label_split_with">Split equally with</string>
+    <string name="quick_add_save">Save Expense</string>
+    <string name="quick_add_saving">Saving…</string>
+    <string name="quick_add_close">Close</string>
+    <string name="quick_add_open_app">Open app to sign in</string>
+
+    <string name="qs_tile_label">Quick Expense</string>
+    <string name="shortcut_personal_short">Add Personal</string>
+    <string name="shortcut_personal_long">Add Personal Expense</string>
+    <string name="shortcut_split_short">Add Split</string>
+    <string name="shortcut_split_long">Add Split Expense</string>
+    <string name="widget_sign_in">Sign in</string>
+    <string name="widget_syncing">Monetra</string>
+    <string name="widget_open_app">Open Monetra to sync</string>
+    <string name="widget_empty">No expenses yet</string>
+</resources>

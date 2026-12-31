@@ -1,0 +1,116 @@
+package com.ayush.expenses
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.util.concurrent.Executors
+
+class MainActivity : FlutterActivity() {
+    companion object {
+        private const val SHARE_CHANNEL = "com.ayush.expenses/share_intent"
+        private const val MAX_SHARED_IMAGE_BYTES = 4 * 1024 * 1024
+    }
+
+    private val reader = Executors.newSingleThreadExecutor()
+    private var shareChannel: MethodChannel? = null
+    private var listening = false
+    private val waiting = ArrayDeque<Map<String, Any?>>()
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHARE_CHANNEL)
+        shareChannel = channel
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getInitialSharedPayload" -> {
+                    listening = true
+                    result.success(waiting.removeFirstOrNull())
+                    while (waiting.isNotEmpty()) channel.invokeMethod("onSharedPayload", waiting.removeFirst())
+                }
+                else -> result.notImplemented()
+            }
+        }
+        acceptShare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        acceptShare(intent)
+    }
+
+    override fun onDestroy() {
+        shareChannel?.setMethodCallHandler(null)
+        shareChannel = null
+        reader.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun acceptShare(source: Intent?) {
+        if (source?.action != Intent.ACTION_SEND) return
+        val type = source.type ?: return
+        if (!type.startsWith("image/") && type != "text/plain") return
+        // Do not reopen the last receipt on activity recreation.
+        setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+        reader.execute {
+            val payload = runCatching { extractSharedPayload(source, type) }.getOrNull()
+                ?: mapOf("error" to "Could not open this receipt. Share a JPG, PNG or WebP up to 4 MB, or enter the details manually.")
+            runOnUiThread {
+                val channel = shareChannel ?: return@runOnUiThread
+                if (listening) channel.invokeMethod("onSharedPayload", payload)
+                else waiting.addLast(payload)
+            }
+        }
+    }
+
+    private fun extractSharedPayload(source: Intent, type: String): Map<String, Any?>? {
+        val text = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim()?.take(8000)
+        if (type.startsWith("image/")) {
+            val stream: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                source.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                source.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+            val clip = source.clipData
+            val uri = stream ?: clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            if (uri != null && uri.scheme == "content") {
+                val path = copyUriToCache(uri)
+                if (path != null) return mapOf("path" to path, "text" to text, "temporary" to true)
+            }
+        }
+        return if (text.isNullOrBlank()) null else mapOf("text" to text, "mimeType" to "text/plain")
+    }
+
+    private fun copyUriToCache(uri: Uri): String? {
+        val dir = File(cacheDir, "shared_receipts")
+        dir.mkdirs()
+        val cutoff = System.currentTimeMillis() - 86400000L
+        dir.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
+        val file = File.createTempFile("shared_", ".img", dir)
+        var complete = false
+        try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                file.outputStream().use { output ->
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count <= 0) break
+                        total += count
+                        if (total > MAX_SHARED_IMAGE_BYTES) return null
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            complete = file.length() > 0
+            return if (complete) file.absolutePath else null
+        } finally {
+            if (!complete) file.delete()
+        }
+    }
+}

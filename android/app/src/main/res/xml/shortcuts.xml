@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_personal"
+        android:shortcutId="quick_add_personal"
+        android:shortcutLongLabel="@string/shortcut_personal_long"
+        android:shortcutShortLabel="@string/shortcut_personal_short">
+        <intent
+            android:action="com.ayush.expenses.ACTION_QUICK_ADD_PERSONAL"
+            android:targetClass="com.ayush.expenses.QuickAddExpenseActivity"
+            android:targetPackage="com.ayush.expenses" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_split"
+        android:shortcutId="quick_add_split"
+        android:shortcutLongLabel="@string/shortcut_split_long"
+        android:shortcutShortLabel="@string/shortcut_split_short">
+        <intent
+            android:action="com.ayush.expenses.ACTION_QUICK_ADD_SPLIT"
+            android:targetClass="com.ayush.expenses.QuickAddExpenseActivity"
+            android:targetPackage="com.ayush.expenses" />
+    </shortcut>
+</shortcuts>

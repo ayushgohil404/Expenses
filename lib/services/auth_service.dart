@@ -1,0 +1,389 @@
+import 'dart:convert';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+
+import '../models/app_user.dart';
+import '../models/expense.dart';
+import 'rate_limit_service.dart';
+
+/// Thrown when the user explicitly dismisses the Google Sign-In picker.
+class AuthCancelledException implements Exception {
+  const AuthCancelledException();
+
+  @override
+  String toString() => 'Sign-in cancelled.';
+}
+
+/// Handles Google OAuth sign-in, sign-out, Firestore user profile creation,
+/// atomic `@username` reservation, onboarding state, data export, and account deletion.
+class AuthService {
+  AuthService({
+    FirebaseAuth? firebaseAuth,
+    FirebaseFirestore? firestore,
+    GoogleSignIn? googleSignIn,
+    this._rateLimitService,
+  }) : _auth = firebaseAuth ?? FirebaseAuth.instance,
+       _firestore = firestore ?? FirebaseFirestore.instance,
+       _googleSignIn = googleSignIn ?? GoogleSignIn(scopes: ['email']);
+
+  final FirebaseAuth _auth;
+  final FirebaseFirestore _firestore;
+  final GoogleSignIn _googleSignIn;
+  final RateLimitService? _rateLimitService;
+
+  CollectionReference<Map<String, dynamic>> get _usersRef =>
+      _firestore.collection('users');
+
+  CollectionReference<Map<String, dynamic>> get _usersPublicRef =>
+      _firestore.collection('users_public');
+
+  CollectionReference<Map<String, dynamic>> get _usernamesRef =>
+      _firestore.collection('usernames');
+
+  CollectionReference<Map<String, dynamic>> get _emailLookupRef =>
+      _firestore.collection('emailLookup');
+
+  CollectionReference<Map<String, dynamic>> get _expensesRef =>
+      _firestore.collection('expenses');
+
+  static final RegExp _usernamePattern = RegExp(r'^[a-z0-9_]{3,20}$');
+
+  Stream<User?> get authStateChanges => _auth.authStateChanges();
+
+  User? get currentFirebaseUser => _auth.currentUser;
+
+  Stream<AppUser?> watchUserProfile(String uid) {
+    return _usersRef.doc(uid).snapshots().map((snapshot) {
+      final data = snapshot.data();
+      if (!snapshot.exists || data == null) return null;
+      return AppUser.fromMap(data, documentId: snapshot.id);
+    });
+  }
+
+  Future<AppUser?> fetchUserProfile(String uid) async {
+    final snapshot = await _usersRef.doc(uid).get();
+    final data = snapshot.data();
+    if (!snapshot.exists || data == null) return null;
+    return AppUser.fromMap(data, documentId: snapshot.id);
+  }
+
+  Future<void> signInWithEmail(String email, String password) async {
+    final result = await _auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+    final user = result.user;
+    if (user == null) throw StateError('No account returned.');
+    await _ensureUserDocument(user);
+  }
+
+  /// Opens Google Sign-In, signs into Firebase Auth, and ensures `users/{uid}` exists.
+  Future<AppUser> signInWithGoogle() async {
+    final googleUser = await _googleSignIn.signIn();
+    if (googleUser == null) {
+      throw const AuthCancelledException();
+    }
+
+    final googleAuth = await googleUser.authentication;
+    if (googleAuth.idToken == null && googleAuth.accessToken == null) {
+      throw Exception('Could not retrieve Google login tokens. Try again.');
+    }
+
+    final credential = GoogleAuthProvider.credential(
+      accessToken: googleAuth.accessToken,
+      idToken: googleAuth.idToken,
+    );
+
+    final userCredential = await _auth.signInWithCredential(credential);
+    final firebaseUser = userCredential.user;
+    if (firebaseUser == null) {
+      throw Exception('Sign-in failed. No account returned by Firebase.');
+    }
+
+    return _ensureUserDocument(firebaseUser);
+  }
+
+  /// Idempotent recovery hook if `users/{uid}` creation failed or timed out
+  /// right after sign-in (e.g., transient offline state).
+  Future<AppUser?> ensureUserDocumentForCurrentUser() async {
+    final firebaseUser = _auth.currentUser;
+    if (firebaseUser == null) return null;
+    return _ensureUserDocument(firebaseUser);
+  }
+
+  Future<AppUser> _ensureUserDocument(User firebaseUser) async {
+    final email = (firebaseUser.email ?? '').trim().toLowerCase();
+    if (email.isEmpty) {
+      throw Exception('Your account did not share an email address.');
+    }
+
+    final fallbackName =
+        (firebaseUser.displayName != null &&
+            firebaseUser.displayName!.trim().isNotEmpty)
+        ? firebaseUser.displayName!.trim()
+        : email.split('@').first;
+
+    final userRef = _usersRef.doc(firebaseUser.uid);
+
+    final user = await _firestore.runTransaction<AppUser>((tx) async {
+      final snapshot = await tx.get(userRef);
+
+      if (snapshot.exists && snapshot.data() != null) {
+        final existing = AppUser.fromMap(
+          snapshot.data()!,
+          documentId: snapshot.id,
+        );
+
+        final needsNameFix =
+            existing.displayName.trim().isEmpty ||
+            existing.displayName == 'User';
+        final resolvedName = needsNameFix ? fallbackName : existing.displayName;
+
+        if (existing.email != email || needsNameFix) {
+          final updated = existing.copyWith(
+            email: email,
+            displayName: resolvedName,
+          );
+          tx.set(userRef, {
+            'email': updated.email,
+            'displayName': updated.displayName,
+          }, SetOptions(merge: true));
+          return updated;
+        }
+
+        return existing;
+      }
+
+      final newUser = AppUser(
+        uid: firebaseUser.uid,
+        email: email,
+        username: null,
+        displayName: fallbackName,
+        friendUids: const [],
+        createdAt: DateTime.now(),
+      );
+
+      tx.set(userRef, newUser.toMap());
+      return newUser;
+    });
+
+    // Keep public-safe exact email & username mirrors synced (best-effort).
+    await _syncLookupMirrors(user);
+    return user;
+  }
+
+  Future<void> _syncLookupMirrors(AppUser user) async {
+    try {
+      final cleanUpi = (user.upiId != null && user.upiId!.trim().isNotEmpty)
+          ? user.upiId!.trim()
+          : null;
+      final batch = _firestore.batch();
+      batch.set(_usersPublicRef.doc(user.uid), {
+        'uid': user.uid,
+        'displayName': user.displayName,
+        'username': user.username,
+        'upiId': cleanUpi,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      if (user.email.isNotEmpty) {
+        batch.set(_emailLookupRef.doc(user.email), {
+          'uid': user.uid,
+          'displayName': user.displayName,
+          'username': user.username,
+          'upiId': cleanUpi,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+      if (user.hasUsername) {
+        batch.set(_usernamesRef.doc(user.username!), {
+          'uid': user.uid,
+          'displayName': user.displayName,
+          'username': user.username,
+          'upiId': cleanUpi,
+        }, SetOptions(merge: true));
+      }
+      await batch.commit();
+    } catch (_) {
+      // Non-fatal if rules aren't yet deployed or device is offline.
+    }
+  }
+
+  /// Checks whether a username handle is free (rate-limited).
+  Future<bool> isUsernameAvailable({
+    required String uid,
+    required String rawUsername,
+  }) async {
+    final normalized = rawUsername.trim().toLowerCase().replaceFirst('@', '');
+    if (!_usernamePattern.hasMatch(normalized)) return false;
+
+    if (_rateLimitService != null) {
+      await _rateLimitService.checkAndConsume(
+        uid: uid,
+        action: RateLimitedAction.friendEmailLookup,
+        isPro: false,
+      );
+    }
+
+    final doc = await _usernamesRef.doc(normalized).get();
+    if (!doc.exists || doc.data() == null) return true;
+    return doc.data()!['uid'] == uid;
+  }
+
+  /// Atomically reserves a unique lowercase `@username` for `uid`.
+  Future<void> claimUsername({
+    required String uid,
+    required String rawUsername,
+  }) async {
+    final normalized = rawUsername.trim().toLowerCase().replaceFirst('@', '');
+
+    if (!_usernamePattern.hasMatch(normalized)) {
+      throw Exception(
+        'Username must be 3–20 characters (letters, numbers, or underscores).',
+      );
+    }
+
+    final userRef = _usersRef.doc(uid);
+    final usernameRef = _usernamesRef.doc(normalized);
+
+    AppUser? claimedUser;
+
+    await _firestore.runTransaction((tx) async {
+      final usernameDoc = await tx.get(usernameRef);
+      final userDoc = await tx.get(userRef);
+
+      if (!userDoc.exists || userDoc.data() == null) {
+        throw Exception('User profile not found. Please sign in again.');
+      }
+
+      final existingUser = AppUser.fromMap(
+        userDoc.data()!,
+        documentId: userDoc.id,
+      );
+      final existingUsername = existingUser.username?.trim().toLowerCase();
+
+      if (existingUsername != null && existingUsername.isNotEmpty) {
+        if (existingUsername == normalized) {
+          claimedUser = existingUser;
+          return;
+        }
+        throw Exception('You have already claimed @$existingUsername.');
+      }
+
+      if (usernameDoc.exists && usernameDoc.data() != null) {
+        final ownerUid = usernameDoc.data()!['uid'] as String?;
+        if (ownerUid != uid) {
+          throw Exception('@$normalized is already taken. Try another one.');
+        }
+      }
+
+      tx.set(usernameRef, {
+        'uid': uid,
+        'username': normalized,
+        'displayName': existingUser.displayName,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      tx.set(userRef, {'username': normalized}, SetOptions(merge: true));
+
+      claimedUser = existingUser.copyWith(username: normalized);
+    });
+
+    if (claimedUser != null) {
+      await _syncLookupMirrors(claimedUser!);
+    }
+  }
+
+  /// Marks the animated first-time startup guide as completed in Firestore.
+  Future<void> markOnboardingCompleted(String uid) async {
+    await _usersRef.doc(uid).set({
+      'hasCompletedOnboarding': true,
+    }, SetOptions(merge: true));
+  }
+
+  /// Updates editable profile metadata (display name and optional personal UPI ID).
+  Future<void> updateProfile({
+    required AppUser currentUser,
+    required String displayName,
+    String? upiId,
+  }) async {
+    final trimmedName = displayName.trim();
+    if (trimmedName.isEmpty) {
+      throw Exception('Display name cannot be empty.');
+    }
+    final cleanedUpi = upiId?.trim();
+    if (cleanedUpi != null &&
+        cleanedUpi.isNotEmpty &&
+        !RegExp(r'^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,}$').hasMatch(cleanedUpi)) {
+      throw Exception('Enter a valid UPI ID (e.g., name@okaxis).');
+    }
+
+    final updateMap = <String, dynamic>{
+      'displayName': trimmedName,
+      'upiId': (cleanedUpi == null || cleanedUpi.isEmpty) ? null : cleanedUpi,
+    };
+
+    await _usersRef
+        .doc(currentUser.uid)
+        .set(updateMap, SetOptions(merge: true));
+    await _syncLookupMirrors(
+      currentUser.copyWith(displayName: trimmedName, upiId: cleanedUpi),
+    );
+  }
+
+  /// Exports user's profile and expenses as formatted JSON (DPDP / GDPR portability).
+  Future<String> exportUserDataJson(String uid) async {
+    final profileDoc = await _usersRef.doc(uid).get();
+    final expensesSnap = await _expensesRef
+        .where('participantIds', arrayContains: uid)
+        .get();
+
+    final expenses = expensesSnap.docs
+        .map((d) => Expense.fromMap(d.data(), documentId: d.id).toMap())
+        .toList();
+
+    final payload = {
+      'exportedAt': DateTime.now().toIso8601String(),
+      'profile': profileDoc.data(),
+      'expenseCount': expenses.length,
+      'expenses': expenses,
+    };
+
+    return const JsonEncoder.withIndent('  ').convert(payload);
+  }
+
+  /// Deletes the user's profile locks, solo expenses, and Firebase Auth account.
+  Future<void> deleteAccount(AppUser user) async {
+    final firebaseUser = _auth.currentUser;
+    if (firebaseUser == null || firebaseUser.uid != user.uid) {
+      throw Exception('Sign in again before deleting your account.');
+    }
+
+    // Firebase requires recent sign-in. cleanupDeletedAccount handles private
+    // Firestore records after deletion, when the client has lost authorization.
+    try {
+      await firebaseUser.delete();
+    } on FirebaseAuthException catch (error) {
+      if (error.code == 'requires-recent-login') {
+        throw Exception(
+          'Sign out and sign back in, then try deleting your account again.',
+        );
+      }
+      rethrow;
+    }
+    try {
+      await _googleSignIn.signOut();
+    } catch (_) {}
+  }
+
+  /// Signs out from Google Sign-In (best-effort) and Firebase Auth.
+  Future<void> signOut() async {
+    try {
+      await _googleSignIn.signOut();
+    } catch (_) {
+      // Ignore platform errors (e.g., macOS/Linux fallback).
+    }
+    await _auth.signOut();
+  }
+}

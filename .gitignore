@@ -46,3 +46,23 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+/android/app/google-services.json
+/ios/Runner/GoogleService-Info.plist
+/macos/Runner/GoogleService-Info.plist
+/lib/firebase_options.dart
+
+# Environment variables & Secrets
+*.env
+android/key.properties
+*.jks
+*.keystore
+
+# Firebase Cloud Functions build/deps
+functions/node_modules/
+functions/lib/
+
+# Native build folders not caught by root build/
+/android/build/
+
+# Scratch/Temporary files
+test_range.dart

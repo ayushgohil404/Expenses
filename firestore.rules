@@ -1,0 +1,869 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes the following data structures:
+    //
+    // Collection: users
+    // Document ID: {userId} (Firebase Auth UID)
+    // Fields:
+    //   - uid: string (required, == userId, immutable)
+    //   - email: string (required, valid lowercase email, 3..254 chars)
+    //   - username: string | null (optional/nullable, ^[a-z0-9_]{3,20}$, immutable once set)
+    //   - displayName: string (required, 1..100 chars)
+    //   - friendUids: list<string> (required, max 500 entries)
+    //   - planTier: string (required, 'free' | 'pro'; create=='free', immutable for clients)
+    //   - planCycle: string | null (optional, 'monthly' | 'yearly' | 'lifetime'; immutable for clients)
+    //   - planExpiresAt: int | null (optional, epoch ms; immutable for clients)
+    //   - hasCompletedOnboarding: bool (required)
+    //   - upiId: string | null (optional, valid VPA ^[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32}$)
+    //   - createdAt: int (required on create, epoch ms > 0, immutable)
+    //
+    // Collection: users_public (Non-PII public profile mirror for friend hydration)
+    // Document ID: {userId} (Firebase Auth UID)
+    // Fields:
+    //   - uid: string (required, == userId, immutable)
+    //   - displayName: string (required, 1..100 chars)
+    //   - username: string | null (optional/nullable, ^[a-z0-9_]{3,20}$)
+    //   - upiId: string | null (optional, valid VPA or empty string on clear)
+    //   - updatedAt: timestamp (required, == request.time)
+    //   (Strictly NO email, NO friendUids, NO planTier/planCycle/planExpiresAt)
+    //
+    // Subcollection: users/{userId}/rateLimits
+    // Document ID: {dayKey} (yyyy-MM-dd)
+    // Fields:
+    //   - aiTextParse: int (optional, monotonic +1 increment)
+    //   - aiBillScan: int (optional, monotonic +1 increment)
+    //   - aiInsights: int (optional, monotonic +1 increment)
+    //   - receiptUpload: int (optional, monotonic +1 increment)
+    //   - friendEmailLookup: int (optional, monotonic +1 increment)
+    //   - upiOrderCreate: int (optional, monotonic +1 increment)
+    //   - upiUtrSubmit: int (optional, monotonic +1 increment)
+    //   - aiProxyTotal: int (server-managed only, client write forbidden)
+    //   - updatedAt: timestamp (required, == request.time)
+    //
+    // Collection: usernames
+    // Document ID: {username} (^[a-z0-9_]{3,20}$)
+    // Fields:
+    //   - uid: string (required, == request.auth.uid, immutable)
+    //   - username: string (required, == docId, immutable)
+    //   - displayName: string (required, 1..100 chars)
+    //   - upiId: string | null (optional, valid VPA or empty string on clear)
+    //   - createdAt: timestamp (optional, == request.time on create, immutable)
+    //
+    // Collection: emailLookup
+    // Document ID: {email} (lowercase email matching request.auth.token.email)
+    // Fields:
+    //   - uid: string (required, == request.auth.uid, immutable)
+    //   - displayName: string (required, 1..100 chars)
+    //   - username: string | null (optional, ^[a-z0-9_]{3,20}$)
+    //   - upiId: string | null (optional, valid VPA or empty string on clear)
+    //   - updatedAt: timestamp (required, == request.time)
+    //
+    // Collection: friendLinks
+    // Document ID: {linkId} (<sortedUid0>_<sortedUid1>)
+    // Fields:
+    //   - uids: list<string> (required, size 2, sorted, matching linkId, immutable)
+    //   - lastExpenseId: string (required, 1..128 chars, verified via getAfter on split expense)
+    //   - updatedAt: timestamp (required, == request.time)
+    //
+    // Collection: expenses
+    // Document ID: {expenseId}
+    // Fields:
+    //   - id: string (required, == expenseId, immutable)
+    //   - title: string (required, 1..120 chars)
+    //   - totalPaise: int (required, 1..9999999999)
+    //   - category: string (required, 'food' | 'travel' | 'shopping' | 'bills' | 'entertainment' | 'other')
+    //   - createdAt: int (required, epoch ms > 0)
+    //   - receiptUrl: string | null (optional, http(s) URL <= 1024 chars)
+    //   - isSplit: bool (required)
+    //   - paidByUid: string (required, in participantIds)
+    //   - splitMode: string | null (required non-null when isSplit, 'parts' | 'percentage' | 'amount')
+    //   - participantIds: list<string> (required, 1..50 unique UIDs, size==1 when !isSplit, size==2 when isSettlement)
+    //   - shares: map<string, int> (required, keys match participantIds 1:1)
+    //   - splitInputs: map<string, number> | null (optional, keys subset of participantIds)
+    //   - isSettlement: bool (required)
+    //   - createdByUid: string | null (optional, == request.auth.uid on create, immutable once set)
+    //   - updatedAt: timestamp (optional, == request.time)
+    //
+    // Collection: paymentOrders
+    // Document ID: {orderId}
+    // Fields:
+    //   - orderId: string (required, == orderId, immutable)
+    //   - uid: string (required, == request.auth.uid, immutable)
+    //   - planId: string (required, 'pro_monthly' | 'pro_yearly' | 'pro_lifetime', immutable)
+    //   - cycle: string (required, 'monthly' | 'yearly' | 'lifetime', immutable)
+    //   - amountPaise: int (required, matches canonical catalog price for planId/cycle, immutable)
+    //   - payeeVpa: string (required, valid VPA, immutable)
+    //   - payeeName: string (required, 1..100 chars, immutable)
+    //   - transactionNote: string (required, 1..120 chars, immutable)
+    //   - status: string (required, create=='pending', client update strictly 'pending' -> 'submitted')
+    //   - utr: string | null (null on create, ^\\d{12}$ on submit)
+    //   - upiAppUsed: string | null (optional, 1..40 chars)
+    //   - proofScreenshotUrl: string | null (optional, http(s) URL <= 1024 chars)
+    //   - rejectionReason: string | null (server-managed, null on client writes)
+    //   - createdAt: int (required, epoch ms > 0, immutable)
+    //   - updatedAt: int | null (required int > 0)
+    //   - verifiedAt: int | null (server-managed, null on client writes)
+    //   - serverUpdatedAt: timestamp (required, == request.time)
+    //
+    // Collection: utrLocks
+    // Document ID: {utr} (^\\d{12}$)
+    // Fields:
+    //   - utr: string (required, == docId)
+    //   - orderId: string (required, references caller's paymentOrder transitioning to 'submitted')
+    //   - uid: string (required, == request.auth.uid)
+    //   - amountPaise: int (required, matches paymentOrder.amountPaise)
+    //   - createdAt: timestamp (required, == request.time)
+    //
+    // Collection: app_config
+    // Document ID: {docId} ('billing')
+    // Fields:
+    //   - payeeVpa: string (admin-managed merchant VPA)
+    //   - payeeName: string (admin-managed merchant name)
+    //   - merchantCode: string (optional admin-managed MCC)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == null ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() >= minLen &&
+         request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() >= 10 &&
+        url.size() <= 1024 &&
+        (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidUsername(handle) {
+      return handle is string &&
+        handle.matches('^[a-z0-9_]{3,20}$');
+    }
+
+    function isValidUpiId(vpa) {
+      return vpa is string &&
+        vpa.size() >= 5 &&
+        vpa.size() <= 100 &&
+        vpa.matches('^[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32}$');
+    }
+
+    function isValidUtr(utr) {
+      return utr is string &&
+        utr.matches('^\\d{12}$');
+    }
+
+    function isValidDayKey(dayKey) {
+      return dayKey is string &&
+        dayKey.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidList(list, maxSize) {
+      return list is list && list.size() <= maxSize;
+    }
+
+    function isValidUidListBounds(list, maxSize) {
+      return isValidList(list, maxSize) &&
+        (list.size() == 0 ||
+          (list[0] is string &&
+           list[0].size() > 0 &&
+           list[0].size() <= 128 &&
+           list[list.size() - 1] is string &&
+           list[list.size() - 1].size() > 0 &&
+           list[list.size() - 1].size() <= 128));
+    }
+
+    function isValidMap(mapData, allowedKeys) {
+      return mapData is map && mapData.keys().hasOnly(allowedKeys);
+    }
+
+    function isValidEpochMs(val, maxFutureMs) {
+      return val is int &&
+        val > 0 &&
+        val <= request.time.toMillis() + maxFutureMs;
+    }
+
+    function isAuthEmailMatch(email) {
+      return !('email' in request.auth.token) ||
+        !(request.auth.token.email is string) ||
+        email == request.auth.token.email.lower();
+    }
+
+    function friendLinkId(uidA, uidB) {
+      return uidA < uidB ? uidA + '_' + uidB : uidB + '_' + uidA;
+    }
+
+    function isFriendOf(userId) {
+      return (
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        userId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.friendUids
+      ) || exists(/databases/$(database)/documents/friendLinks/$(friendLinkId(userId, request.auth.uid)));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function userAllowedFields() {
+      return [
+        'uid',
+        'email',
+        'username',
+        'displayName',
+        'friendUids',
+        'planTier',
+        'planCycle',
+        'planExpiresAt',
+        'hasCompletedOnboarding',
+        'upiId',
+        'createdAt'
+      ];
+    }
+
+    function isValidUserBase(data, userId) {
+      return hasRequiredFields(['uid', 'email', 'displayName', 'friendUids', 'planTier', 'hasCompletedOnboarding']) &&
+        hasOnlyAllowedFields(userAllowedFields()) &&
+        data.uid is string &&
+        data.uid == userId &&
+        uidUnchanged() &&
+        isValidEmail(data.email) &&
+        isAuthEmailMatch(data.email) &&
+        data.email == data.email.lower() &&
+        validStringLength('displayName', 1, 100) &&
+        isValidUidListBounds(data.friendUids, 500) &&
+        data.planTier in ['free', 'pro'] &&
+        data.hasCompletedOnboarding is bool &&
+        (!('upiId' in data) || data.upiId == null || isValidUpiId(data.upiId));
+    }
+
+    function isValidUserCreate(data, userId) {
+      return isValidUserBase(data, userId) &&
+        hasRequiredFields(['createdAt']) &&
+        isValidEpochMs(data.createdAt, 300000) &&
+        (!('username' in data) || data.username == null) &&
+        data.planTier == 'free' &&
+        (!('planCycle' in data) || data.planCycle == null) &&
+        (!('planExpiresAt' in data) || data.planExpiresAt == null);
+    }
+
+    function isValidUserUpdate(data, userId) {
+      return isValidUserBase(data, userId) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid', 'planTier', 'planCycle', 'planExpiresAt', 'createdAt']) &&
+        (!('createdAt' in data) || data.createdAt == null || (data.createdAt is int && data.createdAt > 0)) &&
+        (
+          data.get('username', null) == resource.data.get('username', null) ||
+          (
+            resource.data.get('username', null) == null &&
+            data.username is string &&
+            isValidUsername(data.username) &&
+            existsAfter(/databases/$(database)/documents/usernames/$(data.username)) &&
+            getAfter(/databases/$(database)/documents/usernames/$(data.username)).data.uid == userId &&
+            getAfter(/databases/$(database)/documents/usernames/$(data.username)).data.username == data.username
+          )
+        );
+    }
+
+    function isValidUserPublic(data, userId) {
+      return hasRequiredFields(['uid', 'displayName', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'displayName', 'username', 'upiId', 'updatedAt']) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        validStringLength('displayName', 1, 100) &&
+        (
+          !('username' in data) ||
+          data.username == null ||
+          (
+            isValidUsername(data.username) &&
+            existsAfter(/databases/$(database)/documents/users/$(userId)) &&
+            getAfter(/databases/$(database)/documents/users/$(userId)).data.username == data.username
+          )
+        ) &&
+        (!('upiId' in data) || data.upiId == null || data.upiId == '' || isValidUpiId(data.upiId)) &&
+        data.updatedAt == request.time;
+    }
+
+    function rateLimitClientActionKeys() {
+      return [
+        'aiTextParse',
+        'aiBillScan',
+        'aiInsights',
+        'receiptUpload',
+        'friendEmailLookup',
+        'upiOrderCreate',
+        'upiUtrSubmit'
+      ];
+    }
+
+    function rateLimitAllowedFields() {
+      return [
+        'aiTextParse',
+        'aiBillScan',
+        'aiInsights',
+        'receiptUpload',
+        'friendEmailLookup',
+        'upiOrderCreate',
+        'upiUtrSubmit',
+        'aiProxyTotal',
+        'updatedAt'
+      ];
+    }
+
+    function isValidRateLimitCreateValue(data, key) {
+      return !(key in data) || (data[key] is int && data[key] == 1);
+    }
+
+    function isValidRateLimitUpdateValue(data, key) {
+      return !(key in data.diff(resource.data).affectedKeys()) ||
+        (data[key] is int && data[key] == resource.data.get(key, 0) + 1);
+    }
+
+    function isValidRateLimitCreate(data) {
+      return hasRequiredFields(['updatedAt']) &&
+        hasOnlyAllowedFields(rateLimitAllowedFields()) &&
+        data.updatedAt == request.time &&
+        !('aiProxyTotal' in data) &&
+        isValidRateLimitCreateValue(data, 'aiTextParse') &&
+        isValidRateLimitCreateValue(data, 'aiBillScan') &&
+        isValidRateLimitCreateValue(data, 'aiInsights') &&
+        isValidRateLimitCreateValue(data, 'receiptUpload') &&
+        isValidRateLimitCreateValue(data, 'friendEmailLookup') &&
+        isValidRateLimitCreateValue(data, 'upiOrderCreate') &&
+        isValidRateLimitCreateValue(data, 'upiUtrSubmit');
+    }
+
+    function isValidRateLimitUpdate(data) {
+      return hasRequiredFields(['updatedAt']) &&
+        hasOnlyAllowedFields(rateLimitAllowedFields()) &&
+        data.updatedAt == request.time &&
+        areImmutableFieldsUnchanged(['aiProxyTotal']) &&
+        data.diff(resource.data).affectedKeys().hasAny(rateLimitClientActionKeys()) &&
+        isValidRateLimitUpdateValue(data, 'aiTextParse') &&
+        isValidRateLimitUpdateValue(data, 'aiBillScan') &&
+        isValidRateLimitUpdateValue(data, 'aiInsights') &&
+        isValidRateLimitUpdateValue(data, 'receiptUpload') &&
+        isValidRateLimitUpdateValue(data, 'friendEmailLookup') &&
+        isValidRateLimitUpdateValue(data, 'upiOrderCreate') &&
+        isValidRateLimitUpdateValue(data, 'upiUtrSubmit');
+    }
+
+    function isValidUsernameDoc(data, handle) {
+      return hasRequiredFields(['uid', 'username', 'displayName']) &&
+        hasOnlyAllowedFields(['uid', 'username', 'displayName', 'upiId', 'createdAt']) &&
+        isValidUsername(handle) &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.username is string &&
+        data.username == handle &&
+        validStringLength('displayName', 1, 100) &&
+        (!('upiId' in data) || data.upiId == null || data.upiId == '' || isValidUpiId(data.upiId));
+    }
+
+    function isValidEmailLookupDoc(data, emailId) {
+      return hasRequiredFields(['uid', 'displayName', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'displayName', 'username', 'upiId', 'updatedAt']) &&
+        isValidEmail(emailId) &&
+        emailId == emailId.lower() &&
+        request.auth.token.email is string &&
+        emailId == request.auth.token.email.lower() &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        validStringLength('displayName', 1, 100) &&
+        (!('username' in data) || data.username == null || isValidUsername(data.username)) &&
+        (!('upiId' in data) || data.upiId == null || data.upiId == '' || isValidUpiId(data.upiId)) &&
+        data.updatedAt == request.time;
+    }
+
+    function isParticipantInAfterExpense(expenseId, pairUids) {
+      return existsAfter(/databases/$(database)/documents/expenses/$(expenseId)) &&
+        getAfter(/databases/$(database)/documents/expenses/$(expenseId)).data.isSplit == true &&
+        request.auth.uid in getAfter(/databases/$(database)/documents/expenses/$(expenseId)).data.participantIds &&
+        pairUids[0] in getAfter(/databases/$(database)/documents/expenses/$(expenseId)).data.participantIds &&
+        pairUids[1] in getAfter(/databases/$(database)/documents/expenses/$(expenseId)).data.participantIds;
+    }
+
+    function isValidFriendLink(data, linkId) {
+      return hasRequiredFields(['uids', 'lastExpenseId', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uids', 'lastExpenseId', 'updatedAt']) &&
+        data.uids is list &&
+        data.uids.size() == 2 &&
+        data.uids[0] is string &&
+        data.uids[0].size() > 0 &&
+        data.uids[0].size() <= 128 &&
+        data.uids[1] is string &&
+        data.uids[1].size() > 0 &&
+        data.uids[1].size() <= 128 &&
+        data.uids[0] < data.uids[1] &&
+        linkId == data.uids[0] + '_' + data.uids[1] &&
+        validStringLength('lastExpenseId', 1, 128) &&
+        data.updatedAt == request.time &&
+        isParticipantInAfterExpense(data.lastExpenseId, data.uids);
+    }
+
+    function expenseAllowedFields() {
+      return [
+        'id',
+        'title',
+        'totalPaise',
+        'category',
+        'createdAt',
+        'receiptUrl',
+        'isSplit',
+        'paidByUid',
+        'splitMode',
+        'participantIds',
+        'shares',
+        'splitInputs',
+        'isSettlement',
+        'createdByUid',
+        'updatedAt'
+      ];
+    }
+
+    function isValidExpense(data, expenseId) {
+      return hasRequiredFields([
+          'id',
+          'title',
+          'totalPaise',
+          'category',
+          'createdAt',
+          'isSplit',
+          'paidByUid',
+          'participantIds',
+          'shares',
+          'isSettlement'
+        ]) &&
+        hasOnlyAllowedFields(expenseAllowedFields()) &&
+        data.id is string &&
+        data.id == expenseId &&
+        data.id.size() >= 1 &&
+        data.id.size() <= 128 &&
+        validStringLength('title', 1, 120) &&
+        data.totalPaise is int &&
+        data.totalPaise > 0 &&
+        data.totalPaise <= 9999999999 &&
+        data.category in ['food', 'travel', 'shopping', 'bills', 'entertainment', 'other'] &&
+        isValidEpochMs(data.createdAt, 172800000) &&
+        (!('receiptUrl' in data) || data.receiptUrl == null || isValidUrl(data.receiptUrl)) &&
+        data.isSplit is bool &&
+        data.isSettlement is bool &&
+        data.paidByUid is string &&
+        data.paidByUid.size() >= 1 &&
+        data.paidByUid.size() <= 128 &&
+        isValidUidListBounds(data.participantIds, 50) &&
+        data.participantIds.size() >= 1 &&
+        data.paidByUid in data.participantIds &&
+        (data.isSplit || data.participantIds.size() == 1) &&
+        (!data.isSettlement || (data.isSplit && data.participantIds.size() == 2)) &&
+        (
+          (!data.isSplit && (!('splitMode' in data) || data.splitMode == null)) ||
+          (data.isSplit && data.splitMode in ['parts', 'percentage', 'amount'])
+        ) &&
+        data.shares is map &&
+        data.shares.size() == data.participantIds.size() &&
+        data.shares.keys().hasAll(data.participantIds) &&
+        data.shares.keys().hasOnly(data.participantIds) &&
+        data.shares[request.auth.uid] is int &&
+        data.shares[request.auth.uid] >= 0 &&
+        data.shares[request.auth.uid] <= data.totalPaise &&
+        data.shares[data.paidByUid] is int &&
+        data.shares[data.paidByUid] >= 0 &&
+        data.shares[data.paidByUid] <= data.totalPaise &&
+        (
+          data.participantIds.size() != 1 ||
+          data.shares[data.participantIds[0]] == data.totalPaise
+        ) &&
+        (
+          data.participantIds.size() != 2 ||
+          (
+            data.shares[data.participantIds[0]] is int &&
+            data.shares[data.participantIds[1]] is int &&
+            data.shares[data.participantIds[0]] >= 0 &&
+            data.shares[data.participantIds[1]] >= 0 &&
+            data.shares[data.participantIds[0]] + data.shares[data.participantIds[1]] == data.totalPaise
+          )
+        ) &&
+        (
+          data.participantIds.size() != 3 ||
+          (
+            data.shares[data.participantIds[0]] is int &&
+            data.shares[data.participantIds[1]] is int &&
+            data.shares[data.participantIds[2]] is int &&
+            data.shares[data.participantIds[0]] >= 0 &&
+            data.shares[data.participantIds[1]] >= 0 &&
+            data.shares[data.participantIds[2]] >= 0 &&
+            data.shares[data.participantIds[0]] +
+              data.shares[data.participantIds[1]] +
+              data.shares[data.participantIds[2]] == data.totalPaise
+          )
+        ) &&
+        (
+          !('splitInputs' in data) ||
+          data.splitInputs == null ||
+          (
+            isValidMap(data.splitInputs, data.participantIds) &&
+            data.splitInputs.size() <= 50 &&
+            (
+              !(request.auth.uid in data.splitInputs) ||
+              (
+                data.splitInputs[request.auth.uid] is number &&
+                data.splitInputs[request.auth.uid] >= 0 &&
+                data.splitInputs[request.auth.uid] <= 1000000000
+              )
+            )
+          )
+        ) &&
+        (!('createdByUid' in data) || data.createdByUid == null || (data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128)) &&
+        (!('updatedAt' in data) || data.updatedAt == request.time);
+    }
+
+    function isValidPlanCatalogMatch(planId, cycle, amountPaise) {
+      return (planId == 'pro_monthly' && cycle == 'monthly' && amountPaise == 4900) ||
+        (planId == 'pro_yearly' && cycle == 'yearly' && amountPaise == 39900) ||
+        (planId == 'pro_lifetime' && cycle == 'lifetime' && amountPaise == 99900);
+    }
+
+    function isValidConfiguredMerchantVpa(vpa) {
+      return !exists(/databases/$(database)/documents/app_config/billing) ||
+        !('payeeVpa' in get(/databases/$(database)/documents/app_config/billing).data) ||
+        !(get(/databases/$(database)/documents/app_config/billing).data.payeeVpa is string) ||
+        get(/databases/$(database)/documents/app_config/billing).data.payeeVpa.size() == 0 ||
+        vpa == get(/databases/$(database)/documents/app_config/billing).data.payeeVpa;
+    }
+
+    function paymentOrderAllowedFields() {
+      return [
+        'orderId',
+        'uid',
+        'planId',
+        'cycle',
+        'amountPaise',
+        'payeeVpa',
+        'payeeName',
+        'transactionNote',
+        'status',
+        'utr',
+        'upiAppUsed',
+        'proofScreenshotUrl',
+        'rejectionReason',
+        'createdAt',
+        'updatedAt',
+        'verifiedAt',
+        'serverUpdatedAt'
+      ];
+    }
+
+    function isValidPaymentOrderBase(data, orderId) {
+      return hasRequiredFields([
+          'orderId',
+          'uid',
+          'planId',
+          'cycle',
+          'amountPaise',
+          'payeeVpa',
+          'payeeName',
+          'transactionNote',
+          'status',
+          'createdAt',
+          'serverUpdatedAt'
+        ]) &&
+        hasOnlyAllowedFields(paymentOrderAllowedFields()) &&
+        data.orderId is string &&
+        data.orderId == orderId &&
+        data.orderId.size() >= 5 &&
+        data.orderId.size() <= 64 &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.amountPaise is int &&
+        isValidPlanCatalogMatch(data.planId, data.cycle, data.amountPaise) &&
+        isValidUpiId(data.payeeVpa) &&
+        validStringLength('payeeName', 1, 100) &&
+        validStringLength('transactionNote', 1, 120) &&
+        (!('rejectionReason' in data) || data.rejectionReason == null) &&
+        (!('verifiedAt' in data) || data.verifiedAt == null) &&
+        isValidEpochMs(data.createdAt, 300000) &&
+        data.serverUpdatedAt == request.time;
+    }
+
+    function isValidPaymentOrderCreate(data, orderId) {
+      return isValidPaymentOrderBase(data, orderId) &&
+        uidUnchanged() &&
+        isValidConfiguredMerchantVpa(data.payeeVpa) &&
+        data.status == 'pending' &&
+        (!('utr' in data) || data.utr == null) &&
+        (!('upiAppUsed' in data) || data.upiAppUsed == null) &&
+        (!('proofScreenshotUrl' in data) || data.proofScreenshotUrl == null) &&
+        (!('updatedAt' in data) || data.updatedAt == null || isValidEpochMs(data.updatedAt, 300000));
+    }
+
+    function isValidPaymentOrderSubmit(data, orderId) {
+      return isValidPaymentOrderBase(data, orderId) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged([
+          'orderId',
+          'uid',
+          'planId',
+          'cycle',
+          'amountPaise',
+          'payeeVpa',
+          'payeeName',
+          'transactionNote',
+          'rejectionReason',
+          'createdAt',
+          'verifiedAt'
+        ]) &&
+        resource.data.status == 'pending' &&
+        data.status == 'submitted' &&
+        isValidUtr(data.utr) &&
+        isValidOptionalString('upiAppUsed', 1, 40) &&
+        (!('proofScreenshotUrl' in data) || data.proofScreenshotUrl == null || isValidUrl(data.proofScreenshotUrl)) &&
+        data.updatedAt is int &&
+        data.updatedAt >= resource.data.createdAt &&
+        data.updatedAt <= request.time.toMillis() + 300000 &&
+        existsAfter(/databases/$(database)/documents/utrLocks/$(data.utr)) &&
+        getAfter(/databases/$(database)/documents/utrLocks/$(data.utr)).data.orderId == orderId &&
+        getAfter(/databases/$(database)/documents/utrLocks/$(data.utr)).data.uid == request.auth.uid;
+    }
+
+    function isValidUtrLockCreate(data, utr) {
+      return hasRequiredFields(['utr', 'orderId', 'uid', 'amountPaise', 'createdAt']) &&
+        hasOnlyAllowedFields(['utr', 'orderId', 'uid', 'amountPaise', 'createdAt']) &&
+        isValidUtr(utr) &&
+        data.utr is string &&
+        data.utr == utr &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        uidUnchanged() &&
+        validStringLength('orderId', 5, 64) &&
+        data.amountPaise is int &&
+        data.amountPaise > 0 &&
+        data.createdAt == request.time &&
+        exists(/databases/$(database)/documents/paymentOrders/$(data.orderId)) &&
+        get(/databases/$(database)/documents/paymentOrders/$(data.orderId)).data.uid == request.auth.uid &&
+        get(/databases/$(database)/documents/paymentOrders/$(data.orderId)).data.amountPaise == data.amountPaise &&
+        get(/databases/$(database)/documents/paymentOrders/$(data.orderId)).data.status == 'pending' &&
+        existsAfter(/databases/$(database)/documents/paymentOrders/$(data.orderId)) &&
+        getAfter(/databases/$(database)/documents/paymentOrders/$(data.orderId)).data.status == 'submitted' &&
+        getAfter(/databases/$(database)/documents/paymentOrders/$(data.orderId)).data.utr == utr;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // --- USERS (Private PII & Subscription Tier) ---
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserCreate(request.resource.data, userId);
+      allow update: if isOwner(userId) && isValidUserUpdate(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+
+      // --- PER-USER DAILY RATE LIMIT COUNTERS ---
+      match /rateLimits/{dayKey} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidDayKey(dayKey) &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          isValidRateLimitCreate(request.resource.data);
+        allow update: if isOwner(userId) &&
+          isValidDayKey(dayKey) &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          isValidRateLimitUpdate(request.resource.data);
+        allow delete: if false;
+      }
+    }
+
+    // --- USERS PUBLIC MIRROR (Non-PII profile hydration for owner & friends) ---
+    match /users_public/{userId} {
+      allow read: if isAuthenticated() && (
+        isOwner(userId) || isFriendOf(userId)
+      );
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidUserPublic(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid']) &&
+        isValidUserPublic(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+    }
+
+    // --- USERNAME UNIQUENESS LOCKS (Exact get only; no enumeration) ---
+    match /usernames/{username} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+
+      allow create: if isAuthenticated() &&
+        !exists(/databases/$(database)/documents/usernames/$(username)) &&
+        isValidUsernameDoc(request.resource.data, username) &&
+        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == username &&
+        (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time);
+
+      allow update: if isAuthenticated() &&
+        isDocOwner() &&
+        areImmutableFieldsUnchanged(['uid', 'username', 'createdAt']) &&
+        isValidUsernameDoc(request.resource.data, username);
+
+      allow delete: if isAuthenticated() && isDocOwner();
+    }
+
+    // --- EXACT EMAIL LOOKUP MIRRORS (Exact get only; no enumeration) ---
+    match /emailLookup/{email} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+
+      allow create: if isAuthenticated() &&
+        isValidEmailLookupDoc(request.resource.data, email);
+
+      allow update: if isAuthenticated() &&
+        isDocOwner() &&
+        areImmutableFieldsUnchanged(['uid']) &&
+        isValidEmailLookupDoc(request.resource.data, email);
+
+      allow delete: if isAuthenticated() && isDocOwner();
+    }
+
+    // --- SPLIT AUTO-FRIEND DISCOVERY LINKS ---
+    match /friendLinks/{linkId} {
+      allow read: if isAuthenticated() &&
+        request.auth.uid in resource.data.uids;
+
+      allow create: if isAuthenticated() &&
+        isValidFriendLink(request.resource.data, linkId);
+
+      allow update: if isAuthenticated() &&
+        areImmutableFieldsUnchanged(['uids']) &&
+        isValidFriendLink(request.resource.data, linkId);
+
+      allow delete: if false;
+    }
+
+    // --- UNIFIED PERSONAL & SPLIT EXPENSES ---
+    match /expenses/{expenseId} {
+      allow read: if isAuthenticated() &&
+        (
+          request.auth.uid in resource.data.participantIds ||
+          resource.data.participantIds == [request.auth.uid]
+        );
+
+      allow create: if isAuthenticated() &&
+        request.auth.uid in request.resource.data.participantIds &&
+        request.resource.data.get('createdByUid', request.auth.uid) == request.auth.uid &&
+        isValidExpense(request.resource.data, expenseId);
+
+      allow update: if isAuthenticated() &&
+        request.auth.uid in resource.data.participantIds &&
+        request.auth.uid in request.resource.data.participantIds &&
+        (
+          resource.data.get('createdByUid', null) == null
+            ? request.resource.data.get('createdByUid', null) in [null, request.auth.uid]
+            : request.resource.data.get('createdByUid', null) == resource.data.createdByUid
+        ) &&
+        isValidExpense(request.resource.data, expenseId);
+
+      allow delete: if isAuthenticated() &&
+        request.auth.uid in resource.data.participantIds;
+    }
+
+    // --- ZERO-FEE DIRECT UPI PAYMENT ORDERS ---
+    match /paymentOrders/{orderId} {
+      allow read: if isAuthenticated() && isDocOwner();
+
+      allow create: if isAuthenticated() &&
+        isValidPaymentOrderCreate(request.resource.data, orderId);
+
+      allow update: if isAuthenticated() &&
+        isDocOwner() &&
+        isValidPaymentOrderSubmit(request.resource.data, orderId);
+
+      allow delete: if false;
+    }
+
+    // --- 12-DIGIT UTR ANTI-REPLAY LOCKS (Exact get for own/empty only; no listing) ---
+    match /utrLocks/{utr} {
+      allow get: if isAuthenticated() &&
+        isValidUtr(utr) &&
+        (resource == null || resource.data.uid == request.auth.uid);
+      allow list: if false;
+
+      allow create: if isAuthenticated() &&
+        !exists(/databases/$(database)/documents/utrLocks/$(utr)) &&
+        isValidUtrLockCreate(request.resource.data, utr);
+
+      allow update, delete: if false;
+    }
+
+    // --- READ-ONLY RUNTIME BILLING CONFIG (Exact get on 'billing' only) ---
+    match /app_config/{docId} {
+      allow get: if isAuthenticated() && docId == 'billing';
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // --- DEFAULT DENY ALL OTHER PATHS ---
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Monetra dashboard and quick add -->
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_surface_alt">#F5F6FA</color>
+    <color name="widget_stroke">#E5E7EF</color>
+    <color name="widget_divider">#E5E7EF</color>
+
+    <color name="widget_text_primary">#0D0E12</color>
+    <color name="widget_text_secondary">#4B5563</color>
+    <color name="widget_text_hint">#596376</color>
+
+    <color name="widget_primary">#2563EB</color>
+    <color name="widget_on_primary">#FFFFFF</color>
+    <color name="widget_primary_ripple">#33FFFFFF</color>
+
+    <color name="widget_tonal">#EAF0FF</color>
+    <color name="widget_tonal_stroke">#CBD9FB</color>
+    <color name="widget_on_tonal">#1D4ED8</color>
+    <color name="widget_tonal_ripple">#1F2563EB</color>
+
+    <color name="widget_status_positive_bg">#DCFCE7</color>
+    <color name="widget_status_positive_text">#166534</color>
+    <color name="widget_status_negative_bg">#FEE2E2</color>
+    <color name="widget_status_negative_text">#B91C1C</color>
+
+    <color name="widget_handle">#CBD5E1</color>
+    <color name="widget_input_bg">#F5F6FA</color>
+    <color name="widget_input_stroke">#E5E7EF</color>
+    <color name="widget_close_bg">#EEEFF4</color>
+
+    <color name="widget_insight_bg">#EAF0FF</color>
+    <color name="widget_insight_stroke">#CBD9FB</color>
+    <color name="widget_insight_text">#1E40AF</color>
+
+    <!-- Category badge accents (Light) -->
+    <color name="cat_food_bg">#FEF3C7</color>
+    <color name="cat_food_fg">#B45309</color>
+    <color name="cat_travel_bg">#E0F2FE</color>
+    <color name="cat_travel_fg">#0369A1</color>
+    <color name="cat_shopping_bg">#F3E8FF</color>
+    <color name="cat_shopping_fg">#6D28D9</color>
+    <color name="cat_bills_bg">#FFE4E6</color>
+    <color name="cat_bills_fg">#BE123C</color>
+    <color name="cat_entertainment_bg">#CCFBF1</color>
+    <color name="cat_entertainment_fg">#0F766E</color>
+    <color name="cat_other_bg">#E2E8F0</color>
+    <color name="cat_other_fg">#475569</color>
+</resources>
