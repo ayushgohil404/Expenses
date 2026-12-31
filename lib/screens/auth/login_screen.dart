@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'email_sign_in_sheet.dart';
 
@@ -36,6 +37,24 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   String? _errorMessage;
   bool _previewSplitMode = true;
+  int _selectedMonthIndex = 2;
+
+  static const _personalPreviewPoints = <MonetraBarPoint>[
+    MonetraBarPoint(label: 'Jan', paise: 840000),
+    MonetraBarPoint(label: 'Feb', paise: 620000),
+    MonetraBarPoint(label: 'Mar', paise: 1140000),
+    MonetraBarPoint(label: 'Apr', paise: 760000),
+    MonetraBarPoint(label: 'May', paise: 980000),
+  ];
+
+  static const _splitPreviewPoints = <MonetraBarPoint>[
+    MonetraBarPoint(label: 'Jan', paise: 420000),
+    MonetraBarPoint(label: 'Feb', paise: 510000),
+    MonetraBarPoint(label: 'Mar', paise: 890000),
+    MonetraBarPoint(label: 'Apr', paise: 470000),
+    MonetraBarPoint(label: 'May', paise: 640000),
+  ];
+
   Future<void> _handleSignIn() async {
     if (_isLoading) return;
 
@@ -88,364 +107,704 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppTheme.tokensOf(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    const ink = Color(0xff073e38);
-    const mint = Color(0xffe3f1ef);
-    final voice = widget.voiceService;
+    final tokens = AppTheme.tokensOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    const obsidianBg = Color(0xFF0D0E12);
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
+      value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: colors.surface,
-        body: LayoutBuilder(
-          builder: (context, box) {
-            final wide = box.maxWidth >= 860;
-            final compact = !wide && box.maxHeight < 760;
-            final inset = MediaQuery.paddingOf(context).top;
-            final hero = ColoredBox(
-              color: mint,
-              child: SingleChildScrollView(
+        backgroundColor: obsidianBg,
+        body: SafeArea(
+          bottom: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final maxCardWidth = math.min(312.0, constraints.maxWidth - 40.0);
+              final compactHeight = constraints.maxHeight < 700;
+
+              return SingleChildScrollView(
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: wide ? box.maxHeight : 0,
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      wide ? 48 : 22,
-                      inset + (wide ? 32 : 10),
-                      wide ? 48 : 22,
-                      wide ? 42 : 18,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            const MonetraLogoMark(
-                              size: 36,
-                              heroTag: 'brand_logo_hero',
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Top Obsidian Hero Stage
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 480),
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              20,
+                              compactHeight ? 10 : 14,
+                              20,
+                              compactHeight ? 16 : 22,
                             ),
-                            const SizedBox(width: 10),
-                            const Expanded(
-                              child: Text(
-                                'Monetra',
-                                style: TextStyle(
-                                  color: ink,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 22,
-                                  letterSpacing: -.8,
-                                ),
-                              ),
-                            ),
-                            if (voice != null)
-                              ValueListenableBuilder<bool>(
-                                valueListenable: voice.isMuted,
-                                builder: (_, muted, _) => IconButton(
-                                  tooltip: muted
-                                      ? 'Unmute voice guide'
-                                      : 'Mute voice guide',
-                                  color: ink,
-                                  onPressed: voice.toggleMute,
-                                  icon: Icon(
-                                    muted
-                                        ? Icons.volume_off_rounded
-                                        : Icons.volume_up_rounded,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        if (wide) const SizedBox(height: 28),
-                        Column(
-                          children: [
-                            Semantics(
-                              header: true,
-                              child: Text(
-                                'All your expenses &\nsplits in one place',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: wide
-                                      ? (box.maxWidth * .036).clamp(32, 54)
-                                      : compact
-                                      ? 25
-                                      : 29,
-                                  letterSpacing: wide ? -1.4 : -.8,
-                                  fontWeight: FontWeight.w800,
-                                  height: 1.1,
-                                  color: ink,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              height: wide
-                                  ? (box.maxHeight * .38).clamp(200, 370)
-                                  : compact
-                                  ? 118
-                                  : 166,
-                              child: ShaderMask(
-                                blendMode: BlendMode.dstIn,
-                                shaderCallback: (bounds) =>
-                                    const RadialGradient(
-                                      radius: .59,
-                                      colors: [
-                                        Colors.white,
-                                        Colors.white,
-                                        Colors.transparent,
-                                      ],
-                                      stops: [0, .65, 1],
-                                    ).createShader(bounds),
-                                child: AnimatedSwitcher(
-                                  duration:
-                                      MediaQuery.disableAnimationsOf(context)
-                                      ? Duration.zero
-                                      : const Duration(milliseconds: 240),
-                                  child: Image.asset(
-                                    _previewSplitMode
-                                        ? 'assets/images/onboarding_ledger.png'
-                                        : 'assets/images/onboarding_ai.png',
-                                    key: ValueKey(_previewSplitMode),
-                                    fit: BoxFit.contain,
-                                    excludeFromSemantics: true,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (wide) const SizedBox(height: 12),
-                            Material(
-                              color: Colors.white.withValues(alpha: .82),
-                              borderRadius: BorderRadius.circular(18),
-                              child: InkWell(
-                                onTap: _togglePreviewMode,
-                                borderRadius: BorderRadius.circular(18),
-                                child: Container(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 384,
-                                    minHeight: 62,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 10,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        _previewSplitMode
-                                            ? Icons.people_alt_outlined
-                                            : Icons.receipt_long_outlined,
-                                        color: ink,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              _previewSplitMode
-                                                  ? 'Dinner with Rahul'
-                                                  : 'Personal spending',
-                                              style: const TextStyle(
-                                                color: ink,
-                                                fontWeight: FontWeight.w700,
-                                                fontSize: 15,
-                                              ),
-                                            ),
-                                            Text(
-                                              _previewSplitMode
-                                                  ? '${MoneyUtils.formatAmount(128000)} split equally'
-                                                  : '${MoneyUtils.formatAmount(1140000)} in March',
-                                              style: const TextStyle(
-                                                color: Color(0xff355b55),
-                                                fontSize: 13,
-                                              ),
-                                            ),
-                                          ],
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // Header Row: Monetra Logo + User Guide / Voice controls
+                                Row(
+                                  children: [
+                                    const MonetraLogoMark(
+                                      size: 34,
+                                      heroTag: 'brand_logo_hero',
+                                    ),
+                                    const SizedBox(width: 10),
+                                    const Expanded(
+                                      child: Text(
+                                        'Monetra',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.45,
                                         ),
                                       ),
-                                      const Icon(
-                                        Icons.swap_horiz_rounded,
-                                        color: ink,
+                                    ),
+                                    if (widget.voiceService != null) ...[
+                                      ValueListenableBuilder<bool>(
+                                        valueListenable:
+                                            widget.voiceService!.isMuted,
+                                        builder: (context, muted, _) {
+                                          return IconButton(
+                                            onPressed: () => widget
+                                                .voiceService!
+                                                .toggleMute(),
+                                            tooltip: muted
+                                                ? 'Unmute voice guide'
+                                                : 'Mute voice guide',
+                                            constraints: const BoxConstraints(
+                                              minWidth: 48,
+                                              minHeight: 48,
+                                            ),
+                                            icon: BlurIconCrossfade(
+                                              child: Icon(
+                                                muted
+                                                    ? Icons.volume_off_rounded
+                                                    : Icons.volume_up_rounded,
+                                                key: ValueKey(muted),
+                                                color: Colors.white,
+                                                size: 20,
+                                              ),
+                                            ),
+                                          );
+                                        },
                                       ),
                                     ],
-                                  ),
+                                    TextButton(
+                                      onPressed: () => _openDoc(
+                                        'User Guide',
+                                        'docs/USER_GUIDE.md',
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: const Color(
+                                          0xFFD1D6E3,
+                                        ),
+                                        minimumSize: const Size(48, 48),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'Guide',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (wide) const SizedBox(height: 24),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-            final form = Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 450),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    26,
-                    wide ? 46 : 22,
-                    26,
-                    18 + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          BunnyMascotStage(
-                            pose: BunnyMascotPose.voiceGuide,
-                            voice: voice,
-                            size: wide ? 76 : 56,
-                            circular: true,
-                            onTap: voice == null
-                                ? null
-                                : () => voice.speak(
-                                    'Welcome to Monetra. Sign in with Google, or use email to create your free account.',
-                                  ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Welcome',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: wide ? 35 : 26,
-                                    color: colors.textPrimary,
-                                    letterSpacing: -.8,
-                                  ),
-                                ),
-                                Text(
-                                  'Sign in or create a free account.',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    height: 1.4,
-                                    color: colors.textSecondary,
+                                SizedBox(height: compactHeight ? 12 : 20),
+
+                                // Interactive Phone Frame Showcase + 3D Bunny Mascot
+                                StaggeredSlideFade(
+                                  index: 0,
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: maxCardWidth,
+                                      child: Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              right: 16,
+                                              bottom: 14,
+                                            ),
+                                            child: _buildPhonePreviewCard(
+                                              tokens: tokens,
+                                              disableAnimations:
+                                                  disableAnimations,
+                                            ),
+                                          ),
+                                          Positioned(
+                                            right: 0,
+                                            bottom: 0,
+                                            child: Semantics(
+                                              button: true,
+                                              excludeSemantics: true,
+                                              label: 'Monetra 3D Bunny mascot. Tap to toggle Personal and Split preview.',
+                                              child: BunnyMascotStage(
+                                                pose: BunnyMascotPose.hero,
+                                                size: compactHeight ? 84 : 96,
+                                                borderRadius:
+                                                    BorderRadius.circular(22),
+                                                onTap: () {
+                                                  _togglePreviewMode();
+                                                },
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        ],
-                      ),
-                      SizedBox(height: wide ? 32 : 20),
-                      if (_errorMessage != null) ...[
-                        AccessibleErrorBanner(message: _errorMessage!),
-                        const SizedBox(height: 16),
-                      ],
-                      FilledButton.icon(
-                        onPressed: _isLoading ? null : _handleSignIn,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(48, 56),
-                          backgroundColor: dark ? const Color(0xff89ded0) : ink,
-                          foregroundColor: dark ? ink : Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(15),
-                          ),
                         ),
-                        icon: _isLoading
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                      ),
+
+                      // Elevated Pure White Bottom Sheet
+                      Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: tokens.surface,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(32),
+                          ),
+                          border: isDark
+                              ? const Border(
+                                  top: BorderSide(
+                                    color: Color(0xFF262B38),
+                                    width: 1,
+                                  ),
+                                )
+                              : null,
+                        ),
+                        child: SafeArea(
+                          top: false,
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 460),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  24,
+                                  22,
+                                  24,
+                                  14,
                                 ),
-                              )
-                            : const Icon(Icons.login_rounded),
-                        label: Text(
-                          _isLoading ? 'Signing in...' : 'Continue with Google',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      if (widget.onEmailSignIn case final signIn?) ...[
-                        const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(48, 56),
-                            foregroundColor: colors.textPrimary,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
-                            ),
-                          ),
-                          icon: const Icon(Icons.mail_outline_rounded),
-                          label: const Text(
-                            'Continue with email',
-                            textAlign: TextAlign.center,
-                          ),
-                          onPressed: _isLoading
-                              ? null
-                              : () => wide
-                                    ? showDialog<void>(
-                                        context: context,
-                                        barrierDismissible: false,
-                                        builder: (_) => Dialog(
-                                          child: ConstrainedBox(
-                                            constraints: const BoxConstraints(
-                                              maxWidth: 440,
-                                            ),
-                                            child: EmailSignInSheet(
-                                              signIn: signIn,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    StaggeredSlideFade(
+                                      index: 1,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Semantics(
+                                            header: true,
+                                            child: Text(
+                                              'All your expenses &\nsplits in one place',
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                color: tokens.textPrimary,
+                                                fontSize: 26,
+                                                fontWeight: FontWeight.w800,
+                                                height: 1.15,
+                                                letterSpacing: -0.65,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                      )
-                                    : showModalBottomSheet<void>(
-                                        context: context,
-                                        useSafeArea: true,
-                                        isScrollControlled: true,
-                                        isDismissible: false,
-                                        enableDrag: false,
-                                        builder: (_) =>
-                                            EmailSignInSheet(signIn: signIn),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            'Track personal spend and group splits in one synced multi-currency ledger.',
+                                            textAlign: TextAlign.center,
+                                            style: AppTheme.tabular(
+                                              TextStyle(
+                                                color: tokens.textSecondary,
+                                                fontSize: 14.5,
+                                                height: 1.4,
+                                                fontWeight: FontWeight.w400,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                        ),
-                      ],
-                      SizedBox(height: wide ? 32 : 12),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        children: [
-                          for (final doc in const {
-                            'Privacy Policy': 'PRIVACY_POLICY',
-                            'Terms & Conditions': 'TERMS_AND_CONDITIONS',
-                            'User Guide': 'USER_GUIDE',
-                          }.entries)
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                foregroundColor: colors.textSecondary,
-                                minimumSize: const Size(48, 48),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
+                                    ),
+                                    const SizedBox(height: 18),
+
+                                    SafeAnimatedSize(
+                                      curve: MotionSprings.easeOutExpo,
+                                      alignment: Alignment.topCenter,
+                                      child: AnimatedSwitcher(
+                                        duration: disableAnimations
+                                            ? Duration.zero
+                                            : const Duration(milliseconds: 220),
+                                        switchInCurve:
+                                            MotionSprings.easeOutExpo,
+                                        switchOutCurve:
+                                            MotionSprings.easeInFast,
+                                        child: _errorMessage == null
+                                            ? const SizedBox.shrink()
+                                            : Padding(
+                                                key: ValueKey(_errorMessage),
+                                                padding: const EdgeInsets.only(
+                                                  bottom: 16,
+                                                ),
+                                                child: AccessibleErrorBanner(
+                                                  message: _errorMessage!,
+                                                ),
+                                              ),
+                                      ),
+                                    ),
+
+                                    StaggeredSlideFade(
+                                      index: 2,
+                                      child: SpringTapScale(
+                                        springWhenNoCallback: true,
+                                        enabled: !_isLoading,
+                                        child: FilledButton(
+                                          onPressed: _isLoading
+                                              ? null
+                                              : _handleSignIn,
+                                          style: FilledButton.styleFrom(
+                                            backgroundColor: isDark
+                                                ? const Color(0xFF090A0D)
+                                                : tokens.obsidian,
+                                            foregroundColor: Colors.white,
+                                            disabledBackgroundColor: isDark
+                                                ? const Color(0xFF1C202B)
+                                                : const Color(0xFF2B303D),
+                                            disabledForegroundColor:
+                                                Colors.white70,
+                                            minimumSize: const Size.fromHeight(
+                                              56,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 18,
+                                              vertical: 12,
+                                            ),
+                                            shape: StadiumBorder(
+                                              side: isDark
+                                                  ? const BorderSide(
+                                                      color: Color(0xFF32394A),
+                                                    )
+                                                  : BorderSide.none,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              if (_isLoading)
+                                                const ExcludeSemantics(
+                                                  child: SizedBox(
+                                                    width: 18,
+                                                    height: 18,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth: 2.2,
+                                                          color: Colors.white,
+                                                        ),
+                                                  ),
+                                                )
+                                              else
+                                                const Icon(
+                                                  Icons.login_rounded,
+                                                  size: 20,
+                                                  color: Colors.white,
+                                                ),
+                                              const SizedBox(width: 10),
+                                              Flexible(
+                                                child: Text(
+                                                  _isLoading
+                                                      ? 'Signing in...'
+                                                      : 'Continue with Google',
+                                                  textAlign: TextAlign.center,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w700,
+                                                    letterSpacing: -0.2,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    if (widget.onEmailSignIn
+                                        case final signIn?) ...[
+                                      const SizedBox(height: 10),
+                                      OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize: const Size(48, 52),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.mail_outline_rounded,
+                                        ),
+                                        label: const Text(
+                                          'Continue with email',
+                                        ),
+                                        onPressed: _isLoading
+                                            ? null
+                                            : () => showModalBottomSheet<void>(
+                                                context: context,
+                                                useSafeArea: true,
+                                                isScrollControlled: true,
+                                                isDismissible: false,
+                                                enableDrag: false,
+                                                builder: (_) =>
+                                                    EmailSignInSheet(
+                                                      signIn: signIn,
+                                                    ),
+                                              ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 14),
+
+                                    StaggeredSlideFade(
+                                      index: 3,
+                                      child: Wrap(
+                                        alignment: WrapAlignment.center,
+                                        spacing: 4,
+                                        runSpacing: 2,
+                                        children: [
+                                          _buildFooterLink(
+                                            label: 'Privacy Policy',
+                                            color: isDark
+                                                ? tokens.cobaltLight
+                                                : tokens.cobalt,
+                                            onPressed: () => _openDoc(
+                                              'Privacy Policy',
+                                              'docs/PRIVACY_POLICY.md',
+                                            ),
+                                          ),
+                                          _buildFooterLink(
+                                            label: 'Terms & Conditions',
+                                            color: isDark
+                                                ? tokens.cobaltLight
+                                                : tokens.cobalt,
+                                            onPressed: () => _openDoc(
+                                              'Terms & Conditions',
+                                              'docs/TERMS_AND_CONDITIONS.md',
+                                            ),
+                                          ),
+                                          _buildFooterLink(
+                                            label: 'User Guide',
+                                            color: isDark
+                                                ? tokens.cobaltLight
+                                                : tokens.cobalt,
+                                            onPressed: () => _openDoc(
+                                              'User Guide',
+                                              'docs/USER_GUIDE.md',
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              onPressed: () =>
-                                  _openDoc(doc.key, 'docs/${doc.value}.md'),
-                              child: Text(
-                                doc.key,
-                                style: const TextStyle(fontSize: 13),
-                              ),
                             ),
-                        ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFooterLink({
+    required String label,
+    required Color color,
+    required VoidCallback onPressed,
+  }) {
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: color,
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+
+  Widget _buildPhonePreviewCard({
+    required MonetraColors tokens,
+    required bool disableAnimations,
+  }) {
+    final points = _previewSplitMode
+        ? _splitPreviewPoints
+        : _personalPreviewPoints;
+
+    return DragTiltCard(
+      child: MouseSpotlightSurface(
+        borderRadius: BorderRadius.circular(28),
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFF151821),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: const Color(0xFF2D3343), width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: tokens.cobalt.withValues(alpha: 0.14),
+                blurRadius: 22,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Top Dark Notification Banner inside phone bezel
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 48,
+                        height: 5,
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF262B38),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+                    Semantics(
+                      button: true,
+                      label: _previewSplitMode
+                          ? 'Split preview active. Tap to switch to Personal preview.'
+                          : 'Personal preview active. Tap to switch to Split preview.',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: _togglePreviewMode,
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0D0E12),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: const Color(0xFF262B38)),
+                          ),
+                          child: ExcludeSemantics(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const MonetraLogoMark(size: 18),
+                                    const SizedBox(width: 6),
+                                    const Expanded(
+                                      child: Text(
+                                        'Monetra',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      _previewSplitMode ? 'Split' : 'Personal',
+                                      style: const TextStyle(
+                                        color: Color(0xFF93C5FD),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                AnimatedSwitcher(
+                                  duration: disableAnimations
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 220),
+                                  child: Text(
+                                    _previewSplitMode
+                                        ? 'Dinner ${MoneyUtils.formatAmount(128000)} split with Rahul · Owes ${MoneyUtils.formatAmount(64000)}'
+                                        : 'March spend ${MoneyUtils.formatAmount(1140000)} across 18 entries',
+                                    key: ValueKey(_previewSplitMode),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTheme.tabular(
+                                      const TextStyle(
+                                        color: Color(0xFFE5E7EB),
+                                        fontSize: 12.5,
+                                        height: 1.35,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 6,
+                                          horizontal: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _previewSplitMode
+                                              ? Colors.white
+                                              : const Color(0xFF1C202B),
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          'Split view',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: _previewSplitMode
+                                                ? const Color(0xFF0D0E12)
+                                                : Colors.white,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 6,
+                                          horizontal: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: !_previewSplitMode
+                                              ? Colors.white
+                                              : const Color(0xFF1C202B),
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          'Personal',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: !_previewSplitMode
+                                                ? const Color(0xFF0D0E12)
+                                                : Colors.white,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Lower Pure White Bar Chart Preview inside phone bezel
+              Theme(
+                data: AppTheme.light(),
+                child: Container(
+                  width: double.infinity,
+                  color: Colors.white,
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: MonetraBarChart(
+                          points: points,
+                          selectedIndex: _selectedMonthIndex,
+                          height: 108,
+                          onSelect: (index) {
+                            setState(() => _selectedMonthIndex = index);
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ExcludeSemantics(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF5F6FA),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE5E7EF)),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.bar_chart_rounded,
+                                size: 16,
+                                color: tokens.cobalt,
+                              ),
+                              const SizedBox(width: 6),
+                              const Expanded(
+                                child: Text(
+                                  'Spending pulse',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Color(0xFF0D0E12),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                size: 16,
+                                color: Color(0xFF4B5563),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
-            );
-            if (wide) {
-              return Row(
-                children: [
-                  Expanded(flex: 11, child: hero),
-                  Expanded(flex: 10, child: SingleChildScrollView(child: form)),
-                ],
-              );
-            }
-            return SingleChildScrollView(child: Column(children: [hero, form]));
-          },
+            ],
+          ),
         ),
       ),
     );

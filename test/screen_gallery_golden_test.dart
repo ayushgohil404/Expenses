@@ -166,6 +166,13 @@ Future<void> _captureScreen(
     await tester.pump(const Duration(milliseconds: 300));
   }
 
+  // Wait for bundled artwork before comparing the frame with its reference.
+  for (final element in find.byType(Image).evaluate().toList()) {
+    final image = element.widget as Image;
+    if (image.image is! AssetImage) continue;
+    await tester.runAsync(() => precacheImage(image.image, element));
+    await tester.pump();
+  }
   await expectLater(
     find.byType(MaterialApp),
     matchesGoldenFile('../docs/screenshots/screens/$fileName'),
