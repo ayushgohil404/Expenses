@@ -43,6 +43,80 @@ class AiCoachScreen extends StatefulWidget {
 }
 
 class _AiCoachScreenState extends State<AiCoachScreen> {
+  bool _reporting = false;
+
+  Widget _reportButton(String text, {required bool summary}) {
+    return TextButton.icon(
+      icon: const Icon(Icons.outlined_flag, size: 18),
+      label: const Text('Report response'),
+      onPressed: _reporting ? null : () => _report(text, summary),
+    );
+  }
+
+  Future<void> _report(String text, bool summary) async {
+    var edited = text;
+    final report = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Report AI response?'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Monetra will receive this text with your account ID for review. Remove any private details before sending.',
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              initialValue: text,
+              maxLines: 5,
+              maxLength: 8000,
+              decoration: const InputDecoration(
+                labelText: 'Response to report',
+              ),
+              onChanged: (value) => edited = value,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, edited.trim()),
+            child: const Text('Send report'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || report == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (report.isEmpty || report.length > 8000) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Include 1–8,000 characters in your report.'),
+        ),
+      );
+      return;
+    }
+    setState(() => _reporting = true);
+    messenger.showSnackBar(const SnackBar(content: Text('Sending report…')));
+    var message = 'Report sent. Thank you for helping us review this response.';
+    try {
+      await widget.aiService.reportResponse(report, summary: summary);
+    } catch (_) {
+      message = 'Could not send the report. Please try again later.';
+    } finally {
+      if (mounted) {
+        setState(() => _reporting = false);
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(message)));
+      }
+    }
+  }
+
   final _latestAnswer = GlobalKey();
   final _questionController = TextEditingController();
   final List<({String question, String answer})> _qaHistory = [];
@@ -606,6 +680,10 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                                 ),
                               ],
                               const SizedBox(height: 10),
+                              _reportButton(
+                                _formatInsightsForSpeech(_insights!),
+                                summary: true,
+                              ),
                               _ResponseVoiceControls(
                                 voiceService: voice,
                                 idleBool: _idleBool,
@@ -849,6 +927,10 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                                             ),
                                           ),
                                           const SizedBox(height: 10),
+                                          _reportButton(
+                                            qa.answer,
+                                            summary: false,
+                                          ),
                                           _ResponseVoiceControls(
                                             voiceService: voice,
                                             idleBool: _idleBool,

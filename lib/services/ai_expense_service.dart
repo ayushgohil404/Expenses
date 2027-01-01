@@ -79,6 +79,30 @@ class AiExpenseService {
   final bool _ownsClient;
   final RateLimitService? _rateLimitService;
 
+  Future<void> reportResponse(String text, {required bool summary}) async {
+    final endpoint = proxyUri;
+    if (endpoint == null || !isConfigured) throw StateError('Missing API');
+    final token = await idTokenProvider!().timeout(requestTimeout);
+    if (token == null || token.isEmpty) throw StateError('Sign in again');
+    final reply = await _httpClient.post(
+      endpoint,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'data': {
+          'action': 'report',
+          'kind': summary ? 'summary' : 'answer',
+          'response': text,
+        },
+      }),
+    ).timeout(requestTimeout);
+    if (reply.statusCode != 200 || jsonDecode(reply.body)['reported'] != true) {
+      throw StateError('Report failed');
+    }
+  }
+
   bool get isConfigured => proxyUri == null
       ? apiKey.trim().isNotEmpty
       : idTokenProvider != null && proxyUri!.scheme == 'https';

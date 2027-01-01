@@ -1,5 +1,5 @@
 name: expenses
-description: "Personal expense tracker and group bill splitter with Gemini AI, rate limiting, Google Play Billing, and UPI Pro plans."
+description: "Monetra records personal expenses, scans receipts and splits shared bills."
 publish_to: 'none'
 
 # The following defines the version and build number for your application.

@@ -30,6 +30,12 @@ class _FakeHttpClient extends Fake implements http.Client {
 
 
 class _TestAiCoachService extends AiExpenseService {
+  String? reportedText;
+  @override
+  Future<void> reportResponse(String text, {required bool summary}) async {
+    reportedText = text;
+  }
+
   _TestAiCoachService()
       : super(apiKey: 'test-key', httpClient: _FakeHttpClient());
 
@@ -807,6 +813,18 @@ void main() {
     );
     expect(find.text('Refresh Insights'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    final report = find.text('Report response');
+    await tester.ensureVisible(report);
+    await tester.pumpAndSettle();
+    await tester.tap(report);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'Redacted summary');
+    await tester.tap(find.text('Send report'));
+    await tester.pumpAndSettle();
+    expect(ai.reportedText, 'Redacted summary');
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
 
     // Tap quick question pill -> Q&A bubbles appear cleanly.
     const quickQ = 'Who owes me money right now?';

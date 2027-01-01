@@ -104,8 +104,17 @@ async function main(){
   await request(again.idToken,'/expenses/'+solo.id);
   await request(other.idToken,'/expenses/'+solo.id,'GET',undefined,403);
   console.log('Private expense save, reload and access checks passed');
+  const ai=require('../hosting/api/ai');
+  assert.equal(await api(ai,{data:{action:'report',kind:'answer',response:'Redacted test'}},again.idToken),200);
+  const reports=await db.collection(name+'/aiReports').get();
+  assert.equal(reports.size,1);
+  const report=reports.docs[0].ref;
+  await request(other.idToken,'/'+report.path,'GET',undefined,403);
+  await request(token,'/'+report.path,'GET',undefined,403);
   await shared.set({participantIds:[uid,other.localId]});
   assert.equal(await api(remove,{confirm:true},again.idToken),200);
+  assert.equal((await report.get()).exists,false);
+  console.log('AI report storage, access isolation and removal passed');
   assert.equal((await solo.get()).exists,false);
   assert.equal((await shared.get()).exists,true);
   assert.equal((await db.doc(name).get()).exists,false);

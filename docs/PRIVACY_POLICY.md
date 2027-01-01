@@ -16,6 +16,10 @@ Common UPI text can be read locally. For shared receipts that need AI, we ask pe
 
 When you choose AI features, Monetra sends relevant information through Vercel to Google Gemini. If Gemini is unavailable or returns unusable output, Monetra may send the same request to Groq for processing. This can include prompts, receipt images, friend labels and spending history. Avoid sharing full bank details, passwords or payment PINs. When you choose to attach a receipt and uploads are enabled, Cloudinary hosts the image. Anyone with its link may be able to view it.
 
+## Reporting AI responses
+
+You can report an AI Coach reply or summary inside Monetra. Review and edit the text before sending it. We store the submitted text, response type, review status and submission time under your account in Firestore to investigate reports and improve safeguards. We remove these reports when your account is deleted.
+
 ## Device permissions
 
 Speech recognition may process audio on your device or through its speech provider. The app receives transcribed text. Your device reads narration aloud. You can mute narration or decline microphone access. Camera and photo access support receipt selection. Notifications support optional reminders on compatible devices. Preferences and cached data can remain on your device until cleared.

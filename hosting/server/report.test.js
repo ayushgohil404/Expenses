@@ -1,0 +1,42 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const common=require('./common');
+
+test('only verified users can submit a report under their own account',async t=>{
+  const saved=[];
+  let verified=false,allowed=true;
+  const db={collection:name=>({doc:uid=>({collection:sub=>({
+    add:async data=>saved.push({name,uid,sub,data})
+  })})})};
+  t.mock.method(common,'services',()=>({db,auth:{
+    verifyIdToken:async()=>({uid:'owner',email_verified:verified})
+  }}));
+  t.mock.method(common,'reserve',async(_,limits)=>{
+    assert.equal(limits[0][0],'report:owner');
+    return allowed;
+  });
+  const upstream=t.mock.method(global,'fetch',async()=>{throw Error('unexpected AI call');});
+  const handler=require('../api/ai');
+  async function report(response){
+    let status=200;
+    await handler({method:'POST',headers:{'content-type':'application/json',authorization:'Bearer test'},
+      body:{data:{action:'report',uid:'other',response,kind:'answer',question:'private'}}},
+      {setHeader(){},status(n){status=n;return this},end(){},json(body){assert.equal(body.reported,true)}});
+    return status;
+  }
+  assert.equal(await report('text'),403);
+  verified=true;
+  assert.equal(await report(' '),400);
+  assert.equal(await report('x'.repeat(8001)),400);
+  allowed=false;
+  assert.equal(await report('text'),429);
+  allowed=true;
+  assert.equal(await report('edited'),200);
+  assert.equal(upstream.mock.callCount(),0);
+  assert.equal(saved.length,1);
+  assert.equal(saved[0].name,'users');
+  assert.equal(saved[0].uid,'owner');
+  assert.equal(saved[0].sub,'aiReports');
+  assert.equal(saved[0].data.response,'edited');
+  assert.equal(saved[0].data.question,undefined);
+});

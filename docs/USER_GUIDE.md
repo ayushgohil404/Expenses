@@ -134,6 +134,10 @@ After sign-in (and granting notification permission on Android 13+ / iOS), Monet
 
 ---
 
+### Report an AI response
+
+Select **Report response** below a spending summary or answer. Remove private details from the text and choose **Send report**. Monetra receives the edited text and your account ID for review. Your original question is not attached separately.
+
 ## 6. Free access
 
 Monetra is free. AI features share up to 15 server requests per day. Each day you can use up to 8 quick entries, 4 bill scans and 3 coach or itemized split requests. The server accepts up to 6 AI requests per minute. A Groq retry counts as part of the same request. Manual expense entry is available without AI.
