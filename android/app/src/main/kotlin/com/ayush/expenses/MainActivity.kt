@@ -91,7 +91,9 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
-    private val exportTypes = setOf("text/csv", "text/tab-separated-values", "application/json")
+    private val exportTypes = setOf(
+        "text/csv", "text/comma-separated-values", "text/tab-separated-values", "application/json"
+    )
     private val maxExportBytes = 1024 * 1024
 
     private fun acceptShare(source: Intent?) {
@@ -142,7 +144,10 @@ class MainActivity : FlutterActivity() {
             }
             return if (data.isNullOrBlank()) {
                 mapOf("error" to "Could not read the export. Use a UTF-8 CSV or JSON file up to 1 MB.")
-            } else mapOf("text" to data, "mimeType" to exportType)
+            } else {
+                val normalizedType = if (exportType == "text/comma-separated-values") "text/csv" else exportType
+                mapOf("text" to data, "mimeType" to normalizedType)
+            }
         }
         val text = shared?.trim()?.take(8000)
         if (type.startsWith("image/")) {

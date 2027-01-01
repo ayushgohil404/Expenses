@@ -186,7 +186,8 @@ class _FriendPickerSheetState extends State<FriendPickerSheet> {
     await Clipboard.setData(
       ClipboardData(
         text:
-            'Join me on Monetra Expenses to split bills effortlessly. Find me at $handle.',
+            'Join me on Monetra at https://montera-sand.vercel.app. '
+            'After signing in, share your @username with me or add $handle to a split.',
       ),
     );
     if (!mounted) return;
@@ -322,6 +323,15 @@ class _FriendPickerSheetState extends State<FriendPickerSheet> {
                   ),
                   const SizedBox(height: 12),
 
+                  if (_query.isEmpty || RegExp(r'^\+?[\d ()-]{7,}$').hasMatch(_query))
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _copyInviteMessage,
+                        icon: const Icon(Icons.content_copy_outlined),
+                        label: const Text('Copy invite to send by text'),
+                      ),
+                    ),
                   SafeAnimatedSize(
                     duration: const Duration(milliseconds: 220),
                     curve: MotionSprings.easeOutExpo,

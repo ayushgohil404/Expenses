@@ -75,6 +75,88 @@ void main() {
     expect(() => read('Title,Amount\nCoffee,20'), throwsFormatException);
   });
 
+  test(
+    'Splitwise Cost and net columns estimate only the selected personal share',
+    () {
+      const splitwise =
+          'Date,Description,Category,Cost,Currency,Ada,Sam,Jo\n'
+          '2025-08-01,Lunch,Food,90,INR,60,-30,-30\n'
+          '2025-08-02,Taxi,Travel,30,INR,10,10,-20\n'
+          '2025-08-03,Payment,Payment,30,INR,-30,30,0\n'
+          '2025-08-04,Total balance,,,INR,0,0,0';
+      expect(ExpenseImport.splitwiseColumns(splitwise), ['Ada', 'Sam', 'Jo']);
+      expect(() => read(splitwise), throwsFormatException);
+      for (final member in [0, 1]) {
+        final result = ExpenseImport.read(
+          splitwise,
+          uid: 'owner',
+          currency: AppCurrency.inr,
+          splitwiseMember: member,
+        );
+        expect(result.entries.single.totalPaise, 3000);
+        expect(result.entries.single.participantIds, ['owner']);
+        expect(result.skipped.values, [1, 2]);
+      }
+      expect(
+        ExpenseImport.splitwiseColumns(
+          splitwise.replaceFirst('Cost', 'Amount'),
+        ),
+        hasLength(3),
+      );
+    },
+  );
+
+  test(
+    'Realbyte-format CSV supports month-first dates and skips transfers',
+    () {
+      final result = read(
+        'Date,Account,Category,Subcategory,Note,Amount,Income/Expense,Tag,Description\n'
+        '11/15/2023,Cash,Food,,Lunch,125.50,Expenses,,Test\n'
+        '11/16/2023,Cash,Other,,Move,200,Transfer-Out,,',
+      );
+      expect(result.entries.single.title, 'Lunch');
+      expect(result.entries.single.createdAt, DateTime(2023, 11, 15));
+      expect(result.entries.single.totalPaise, 12550);
+      expect(result.skipped.values.single, 1);
+    },
+  );
+
+  testWidgets('Splitwise requires a column and explicit review before saving', (
+    tester,
+  ) async {
+    var writes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ExpenseImportScreen(
+          uid: 'owner',
+          sharedText:
+              'Date,Description,Category,Cost,Currency,Ada,Sam\n'
+              '2025-08-01,Bus,Travel,40,,20,-20',
+          onSave: (preview) async {
+            writes++;
+            expect(preview.entries.single.totalPaise, 2000);
+            return 1;
+          },
+        ),
+      ),
+    );
+    expect(find.text('Bus'), findsNothing);
+    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sam').last);
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(FilledButton, 'Import 1 expense');
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    final consent = find.byType(CheckboxListTile);
+    await tester.ensureVisible(consent);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: consent, matching: find.byType(Checkbox)));
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(writes, 1);
+  });
+
   testWidgets(
     'Shared CSV shows a preview before writing, then confirms the total',
     (tester) async {

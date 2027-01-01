@@ -20,6 +20,7 @@ class ExpenseImport {
     required String uid,
     required AppCurrency currency,
     DateTime? now,
+    int? splitwiseMember,
   }) {
     if (text.length > maxImportBytes) {
       throw const FormatException('Choose a file up to 1 MB.');
@@ -45,7 +46,7 @@ class ExpenseImport {
         );
       }
     } else {
-      records = _spreadsheet(input);
+      records = _spreadsheet(input, splitwiseMember: splitwiseMember);
     }
     if (records.length > maxImportRows) {
       throw const FormatException(
@@ -66,6 +67,10 @@ class ExpenseImport {
         skip('Unreadable rows');
         continue;
       }
+      if (record['_skip'] case final String reason) {
+        skip(reason);
+        continue;
+      }
       final type = record['type']?.toString().trim().toLowerCase() ?? '';
       if ((isBackup &&
               (record['isSplit'] != false ||
@@ -74,6 +79,7 @@ class ExpenseImport {
               !const {
                 '',
                 'expense',
+                'expenses',
                 'debit',
                 'withdrawal',
                 'purchase',
@@ -102,7 +108,10 @@ class ExpenseImport {
             );
       final time = isBackup
           ? _backupDate(record['createdAt'], latest)
-          : _isoDate(record['date']?.toString() ?? '');
+          : _isoDate(
+              record['date']?.toString() ?? '',
+              monthFirst: record['_moneyManager'] == 'true',
+            );
       if (title.isEmpty ||
           title.length > 120 ||
           amount is! int ||
@@ -188,8 +197,15 @@ class ExpenseImport {
     return whole * 100 + int.parse((match[3] ?? '').padRight(2, '0'));
   }
 
-  static DateTime? _isoDate(String value) {
-    final text = value.trim();
+  static DateTime? _isoDate(String value, {bool monthFirst = false}) {
+    var text = value.trim();
+    if (monthFirst) {
+      final match = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})$').firstMatch(text);
+      if (match != null) {
+        text =
+            '${match[3]}-${match[1]!.padLeft(2, '0')}-${match[2]!.padLeft(2, '0')}';
+      }
+    }
     if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(text)) return null;
     final date = DateTime.tryParse(text);
     return date?.toIso8601String().split('T').first == text ? date : null;
@@ -200,15 +216,117 @@ class ExpenseImport {
       ? DateTime.fromMillisecondsSinceEpoch(value)
       : null;
 
-  static List<Map<String, String>> _spreadsheet(String text) {
-    final header = text.split('\n').first;
+  static List<List<String>> _csvRows(String text) {
+    final input = text.replaceFirst('\uFEFF', '').trim();
+    final header = input.split('\n').first;
     final separator = header.contains('\t')
         ? '\t'
         : header.contains(';') && !header.contains(',')
         ? ';'
         : ',';
-    final rows = _rows(text, separator);
-    if (rows.isEmpty) throw const FormatException('The export is empty.');
+    return _rows(input, separator);
+  }
+
+  static List<String> _memberColumns(List<String> header) {
+    if (header.length < 7) return const [];
+    final fields = header.map((name) => name.trim().toLowerCase()).toList();
+    if (fields[0] != 'date' ||
+        fields[1] != 'description' ||
+        fields[2] != 'category' ||
+        !{'cost', 'amount'}.contains(fields[3]) ||
+        fields[4] != 'currency') {
+      return const [];
+    }
+    final members = header.skip(5).map((name) => name.trim()).toList();
+    if (members.any(
+      (name) =>
+          name.isEmpty ||
+          const {
+            'type',
+            'note',
+            'account',
+            'tag',
+            'income/expense',
+            'payment method',
+          }.contains(name.toLowerCase()),
+    )) {
+      return const [];
+    }
+    return members;
+  }
+
+  static List<String> splitwiseColumns(String text) {
+    final input = text.replaceFirst('\uFEFF', '').trim();
+    if (input.startsWith('{') || input.length > maxImportBytes) return const [];
+    return _memberColumns(_csvRows(text).first);
+  }
+
+  static Map<String, String> _splitwiseRow(
+    List<String> row,
+    int member,
+    int memberCount,
+  ) {
+    String field(int i) => i < row.length ? row[i].trim() : '';
+    if (field(1).toLowerCase() == 'total balance' ||
+        const {
+          'payment',
+          'settlement',
+          'settle up',
+        }.contains(field(2).toLowerCase())) {
+      return {'_skip': 'Settlements and balance totals'};
+    }
+    final cost = _minorUnits(field(3), explicitDebit: false);
+    if (cost == null || cost <= 0) return {'_skip': 'Invalid group expense'};
+    final balances = <int>[];
+    for (var index = 0; index < memberCount; index++) {
+      final text = field(index + 5);
+      final magnitude = _minorUnits(text, explicitDebit: true);
+      if (magnitude == null) {
+        return {'_skip': 'Missing or invalid group balances'};
+      }
+      balances.add(text.startsWith('-') ? -magnitude : magnitude);
+    }
+    final creditors = balances.where((value) => value > 0).toList();
+    final balance = balances[member];
+    if (creditors.length != 1 ||
+        balances.fold<int>(0, (total, value) => total + value) != 0 ||
+        creditors.single > cost) {
+      return {'_skip': 'Could not estimate a single payer'};
+    }
+    final share = balance > 0 ? cost - balance : -balance;
+    if (share == 0) return {'_skip': 'No personal share'};
+    return {
+      'title': field(1),
+      'date': field(0),
+      'category': field(2),
+      'amount': '${share ~/ 100}.${(share % 100).toString().padLeft(2, '0')}',
+      'currency': field(4),
+    };
+  }
+
+  static List<Map<String, String>> _spreadsheet(
+    String text, {
+    int? splitwiseMember,
+  }) {
+    final rows = _csvRows(text);
+    final members = _memberColumns(rows.first);
+    if (members.isNotEmpty) {
+      if (splitwiseMember == null ||
+          splitwiseMember < 0 ||
+          splitwiseMember >= members.length) {
+        throw const FormatException(
+          'Choose your column before importing a Splitwise export.',
+        );
+      }
+      return [
+        for (final row in rows.skip(1))
+          if (row.any((cell) => cell.trim().isNotEmpty))
+            _splitwiseRow(row, splitwiseMember, members.length),
+      ];
+    }
+    final labels = rows.first.map((cell) => cell.trim().toLowerCase()).toList();
+    final moneyManager =
+        labels.contains('account') && labels.contains('income/expense');
     final headers = rows
         .removeAt(0)
         .map(
@@ -218,6 +336,7 @@ class ExpenseImport {
           )) {
             'date' || 'transaction date' || 'expense date' => 'date',
             'amount' || 'expense amount' || 'transaction amount' => 'amount',
+            'contents' ||
             'name' ||
             'title' ||
             'description' ||
@@ -251,8 +370,23 @@ class ExpenseImport {
               if (headers.indexOf(key) case final i
                   when i >= 0 && i < row.length)
                 key: row[i],
+            if (moneyManager) '_moneyManager': 'true',
+            if (moneyManager) ..._moneyManagerTitle(row, labels),
           },
     ];
+  }
+
+  static Map<String, String> _moneyManagerTitle(
+    List<String> row,
+    List<String> labels,
+  ) {
+    for (final key in ['note', 'description', 'contents', 'category']) {
+      final index = labels.indexOf(key);
+      if (index >= 0 && index < row.length && row[index].trim().isNotEmpty) {
+        return {'title': row[index]};
+      }
+    }
+    return {};
   }
 
   static List<List<String>> _rows(String text, String separator) {

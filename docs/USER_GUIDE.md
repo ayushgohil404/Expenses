@@ -70,3 +70,11 @@ Export your records as CSV from the other app. In Monetra, open **Account & Sett
 A CSV needs Date in YYYY-MM-DD format, Amount in decimal notation, and Title or Description. Comma, semicolon and tab delimiters are supported. Category, Currency and Type are optional. Use Expense or Debit for negative outflows and supply Currency if the file contains mixed currencies. Entries without currency use the currently selected display currency. Import up to 300 rows and 1 MB per file.
 
 You can also restore personal entries from Monetra's JSON export. Shared bills, settlements, income, transfers and hosted attachments are excluded. Monetra skips previously saved import IDs. Separate identical purchases within one export are kept.
+
+### Splitwise and Money Manager
+
+In Splitwise on the web, open a group or friend, then choose **Settings → Export as spreadsheet**. Open the CSV in Monetra and select your column. If your name appears twice, check the column order in the original export before selecting it. Monetra estimates your personal outlay for rows with a single net creditor using the assumption that one person paid the full bill. Review the preview before confirming. Rows with ambiguous balances, payments, totals and currencies other than the selected currency are skipped. The import does not recreate the shared group or carry over amounts owed.
+
+For Realbyte Money Manager, save a spreadsheet as UTF-8 CSV before importing. A Money Manager layout with Account and Income/Expense columns supports month-first dates such as 11/15/2023. Income and transfers are skipped.
+
+If you only have a friend's mobile number, open **Add Friend to Split → Copy invite to send by text** and paste the invite into your messaging app. After they choose a Monetra username, ask them to send it to you. Search for that exact @username or email in Monetra. The app does not import contacts or link an exported phone number to an account.

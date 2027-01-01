@@ -26,6 +26,10 @@ class ExpenseImportScreen extends StatefulWidget {
 class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
   late final _currency = MoneyUtils.activeCurrency.value;
   ExpenseImport? _preview;
+  List<String> _members = const [];
+  int? _member;
+  String? _splitwiseInput;
+  bool _acceptEstimate = false;
   String? _error;
   String? _result;
   var _busy = false;
@@ -38,12 +42,26 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
     if (input != null) _read(input);
   }
 
-  void _read(String content) {
+  void _read(String content, {bool newFile = true}) {
+    if (newFile) {
+      _member = null;
+      _splitwiseInput = null;
+      _members = const [];
+      _acceptEstimate = false;
+    }
+    _error = null;
     try {
+      if (newFile) _members = ExpenseImport.splitwiseColumns(content);
+      if (_members.isNotEmpty && _member == null) {
+        _preview = null;
+        _splitwiseInput = content;
+        return;
+      }
       _preview = ExpenseImport.read(
         content,
         uid: widget.uid,
         currency: _currency,
+        splitwiseMember: _member,
       );
     } on FormatException catch (error) {
       _error = error.source == null
@@ -79,6 +97,8 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
       if (mounted) {
         setState(() {
           _preview = null;
+          _members = const [];
+          _splitwiseInput = null;
           _result = null;
           _error =
               error is FormatException &&
@@ -103,6 +123,8 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
       if (mounted) {
         setState(() {
           _preview = null;
+          _members = const [];
+          _splitwiseInput = null;
           _result = count == 0
               ? 'These expenses are already in Monetra.'
               : 'Imported $count ${count == 1 ? 'expense' : 'expenses'}. ${preview.entries.length - count} already in Monetra.';
@@ -148,7 +170,50 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
                   Text(
                     'Choose a CSV or a Monetra JSON backup. Preview amounts in ${_currency.code} before saving. Currency conversion is unavailable.',
                   ),
-                  if (preview == null && _result == null) ...[
+                  if (_members.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<int>(
+                      key: ObjectKey(_members),
+                      decoration: const InputDecoration(
+                        labelText: 'Your column in Splitwise',
+                      ),
+                      isExpanded: true,
+                      items: [
+                        for (final (index, name) in _members.indexed)
+                          DropdownMenuItem(
+                            value: index,
+                            child: Text(name, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: _busy
+                          ? null
+                          : (value) {
+                              setState(() {
+                                _member = value;
+                                _acceptEstimate = false;
+                                _read(_splitwiseInput!, newFile: false);
+                              });
+                            },
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'The export contains net balances. Monetra estimates your personal share assuming one person paid the full bill. Review the amounts before saving. This creates personal expenses without adding friends or balances.',
+                    ),
+                    if (hasRows)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('I checked these estimated shares'),
+                        value: _acceptEstimate,
+                        onChanged: _busy
+                            ? null
+                            : (value) => setState(
+                                () => _acceptEstimate = value ?? false,
+                              ),
+                      ),
+                  ],
+                  if (preview == null &&
+                      _result == null &&
+                      _members.isEmpty) ...[
                     const SizedBox(height: 12),
                     const Text(
                       'CSV needs Date (YYYY-MM-DD), Amount, and Title or Description. Category, Currency and Type are optional. Up to 300 rows or 1 MB.',
@@ -206,7 +271,9 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
                 onPressed: _busy
                     ? null
                     : hasRows
-                    ? () => _save(preview)
+                    ? _members.isEmpty || _acceptEstimate
+                          ? () => _save(preview)
+                          : null
                     : _pick,
                 child: Text(
                   _saving
