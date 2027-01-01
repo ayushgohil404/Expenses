@@ -1,0 +1,17 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_container" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:gravity="center_vertical"
+    android:orientation="horizontal" android:padding="4dp" android:background="@drawable/widget_bg">
+    <ImageView android:layout_width="48dp" android:layout_height="48dp"
+        android:contentDescription="@string/widget_syncing" android:src="@drawable/bunny_widget"/>
+    <TextView android:id="@+id/widget_btn_add_expense" android:layout_width="0dp"
+        android:layout_weight="1" android:layout_height="48dp" android:layout_marginHorizontal="4dp"
+        android:gravity="center" android:background="@drawable/widget_btn_primary_bg"
+        android:text="@string/widget_btn_personal" android:maxLines="1" android:ellipsize="end"
+        android:textStyle="bold" android:textColor="@color/widget_on_primary"/>
+    <TextView android:id="@+id/widget_btn_add_split" android:layout_width="0dp"
+        android:layout_weight="1" android:layout_height="48dp" android:layout_marginEnd="4dp"
+        android:gravity="center" android:background="@drawable/widget_btn_tonal_bg"
+        android:text="@string/widget_btn_split" android:maxLines="1" android:ellipsize="end"
+        android:textStyle="bold" android:textColor="@color/widget_on_tonal"/>
+</LinearLayout>

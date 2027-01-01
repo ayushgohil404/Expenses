@@ -1,0 +1,7 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/bunny_balance" android:previewLayout="@layout/bunny_balance"
+    android:minWidth="110dp" android:minHeight="110dp"
+    android:targetCellWidth="2" android:targetCellHeight="2"
+    android:description="@string/bunny_balance_description"
+    android:updatePeriodMillis="0" android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen" />

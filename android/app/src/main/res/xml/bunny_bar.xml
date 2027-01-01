@@ -1,0 +1,7 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/bunny_bar" android:previewLayout="@layout/bunny_bar"
+    android:minWidth="240dp" android:minHeight="56dp"
+    android:targetCellWidth="4" android:targetCellHeight="1"
+    android:description="@string/bunny_bar_description"
+    android:updatePeriodMillis="0" android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen" />

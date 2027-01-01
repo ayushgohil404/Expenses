@@ -73,21 +73,21 @@ Future<void> main() async {
   }
 
   if (kIsWeb && initError == null) {
+    final auth = FirebaseAuth.instance;
     try {
-      final auth = FirebaseAuth.instance;
       await auth.setPersistence(Persistence.LOCAL);
-      final result = await auth.getRedirectResult();
-      if (result.user == null && auth.currentUser == null) {
-        final prefs = await SharedPreferences.getInstance();
-        _redirectIncomplete = prefs.getBool('google_redirect_pending') ?? false;
+    } catch (_) {
+      // Browsers in private mode may only offer session storage.
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('google_redirect_pending') == true) {
+        await prefs.remove('google_redirect_pending');
+        final result = await auth.getRedirectResult().timeout(const Duration(seconds: 15));
+        _redirectIncomplete = result.user == null && auth.currentUser == null;
       }
     } catch (_) {
-      _redirectIncomplete = true;
-    } finally {
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.remove('google_redirect_pending');
-      } catch (_) {}
+      _redirectIncomplete = auth.currentUser == null;
     }
   }
   runApp(ExpenseTrackerApp(firebaseInitError: initError));
@@ -378,7 +378,13 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
                   stream: _authChanges,
                   builder: (context, authSnapshot) {
                     final Widget gateChild;
-                    if (authSnapshot.connectionState ==
+                    if (authSnapshot.hasError) {
+                      gateChild = _CenteredError(
+                        message: 'Could not restore your account. Check your connection and sign in again.',
+                        actionLabel: 'Sign out',
+                        onAction: () => unawaited(_handleSignOut()),
+                      );
+                    } else if (authSnapshot.connectionState ==
                         ConnectionState.waiting) {
                       gateChild = const _CenteredLoader(
                         key: ValueKey('auth_waiting'),
@@ -391,10 +397,8 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
                       if (firebaseUser == null) {
                         if (signedOut) {
                           WidgetsBinding.instance.addPostFrameCallback((_) {
-                          _navigatorKey.currentState?.popUntil(
-                            (r) => r.isFirst,
-                          );
-                        });
+                            _navigatorKey.currentState?.popUntil((r) => r.isFirst);
+                          });
                         }
                         gateChild = LoginScreen(
                           key: const ValueKey('auth_login'),
@@ -405,7 +409,12 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
                               ? () async {
                                   final prefs = await SharedPreferences.getInstance();
                                   await prefs.setBool('google_redirect_pending', true);
-                                  await FirebaseAuth.instance.signInWithRedirect(GoogleAuthProvider());
+                                  try {
+                                    await _authService!.redirectToGoogle();
+                                  } catch (_) {
+                                    await prefs.remove('google_redirect_pending');
+                                    rethrow;
+                                  }
                                 }
                               : null,
                           onGoogleSignIn: () async {
@@ -513,10 +522,6 @@ class _UserProfileGate extends StatefulWidget {
 
 class _UserProfileGateState extends State<_UserProfileGate> {
   late Stream<AppUser?> _profileStream;
-  Timer? _missingDocTimer;
-  bool _timedOutMissingDoc = false;
-  bool _isRecoveringProfile = false;
-  String? _recoveryError;
   bool _replayOnboarding = false;
   bool _localOnboardingDone = false;
 
@@ -531,20 +536,11 @@ class _UserProfileGateState extends State<_UserProfileGate> {
   void didUpdateWidget(covariant _UserProfileGate oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.uid != widget.uid) {
-      _missingDocTimer?.cancel();
-      _timedOutMissingDoc = false;
-      _recoveryError = null;
       _replayOnboarding = false;
       _localOnboardingDone = false;
       _profileStream = widget.authService.watchUserProfile(widget.uid);
       unawaited(_loadLocalOnboardingState());
     }
-  }
-
-  @override
-  void dispose() {
-    _missingDocTimer?.cancel();
-    super.dispose();
   }
 
   String get _onboardingPrefKey => 'onboarding_done_${widget.uid}';
@@ -558,39 +554,6 @@ class _UserProfileGateState extends State<_UserProfileGate> {
         });
       }
     } catch (_) {}
-  }
-
-  void _ensureMissingDocRecoveryTimer() {
-    if (_timedOutMissingDoc || _missingDocTimer != null) return;
-    _missingDocTimer = Timer(const Duration(seconds: 3), () {
-      if (!mounted) return;
-      setState(() => _timedOutMissingDoc = true);
-      unawaited(_attemptProfileRecovery());
-    });
-  }
-
-  Future<void> _attemptProfileRecovery() async {
-    if (_isRecoveringProfile) return;
-    setState(() {
-      _isRecoveringProfile = true;
-      _recoveryError = null;
-    });
-    try {
-      await widget.authService.ensureUserDocumentForCurrentUser();
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _recoveryError = e
-              .toString()
-              .replaceFirst(RegExp(r'^Exception:\s*'), '')
-              .trim();
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isRecoveringProfile = false);
-      }
-    }
   }
 
   Future<void> _completeOnboarding({
@@ -633,10 +596,6 @@ class _UserProfileGateState extends State<_UserProfileGate> {
 
   void _retryStream() {
     setState(() {
-      _timedOutMissingDoc = false;
-      _recoveryError = null;
-      _missingDocTimer?.cancel();
-      _missingDocTimer = null;
       _profileStream = widget.authService.watchUserProfile(widget.uid);
     });
   }
@@ -665,26 +624,11 @@ class _UserProfileGateState extends State<_UserProfileGate> {
         } else {
           final appUser = profileSnapshot.data;
           if (appUser == null) {
-            _ensureMissingDocRecoveryTimer();
-            if (!_timedOutMissingDoc || _isRecoveringProfile) {
-              gateView = const _CenteredLoader(
-                key: ValueKey('profile_setup_wait'),
-                message: 'Setting up your account...',
-              );
-            } else {
-              gateView = _CenteredError(
-                key: const ValueKey('profile_recovery_error'),
-                message: _recoveryError ?? 'Account setup is taking longer than usual. Check your connection and retry.',
-                actionLabel: 'Retry Setup',
-                onAction: _attemptProfileRecovery,
-                secondaryLabel: 'Sign out',
-                onSecondaryAction: () => widget.onSignOut(),
-              );
-            }
+            gateView = const _CenteredLoader(
+              key: ValueKey('profile_setup_wait'),
+              message: 'Setting up your account...',
+            );
           } else {
-            _missingDocTimer?.cancel();
-            _missingDocTimer = null;
-
             if (!appUser.hasUsername) {
               gateView = UsernameSetupScreen(
                 key: ValueKey('username_setup_${appUser.uid}'),

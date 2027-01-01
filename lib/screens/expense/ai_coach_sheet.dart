@@ -1,4 +1,5 @@
 import '../../services/launch_config.dart';
+
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -42,6 +43,7 @@ class AiCoachScreen extends StatefulWidget {
 }
 
 class _AiCoachScreenState extends State<AiCoachScreen> {
+  final _latestAnswer = GlobalKey();
   final _questionController = TextEditingController();
   final List<({String question, String answer})> _qaHistory = [];
   final ValueNotifier<bool> _idleBool = ValueNotifier<bool>(false);
@@ -318,6 +320,10 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
         _qaHistory.insert(0, (question: question, answer: answer));
       });
 
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _latestAnswer.currentContext;
+        if (target != null) Scrollable.ensureVisible(target);
+      });
       final voice = _voiceService;
       if (voice != null && _autoSpeakReplies && !voice.isMuted.value) {
         unawaited(_speakMessage(answer, spokenId: itemIndexId));
@@ -431,532 +437,563 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+            child: Column(
               children: [
-                BunnyVoiceBanner(
-                  customizable: true,
-                  voiceService: voice,
-                  pose: BunnyMascotPose.voiceGuide,
-                  message: bannerMessage,
-                  actionLabel: voice == null ? 'Speak' : null,
-                  onAction: voice == null
-                      ? () => unawaited(
-                          _speakMessage(bannerMessage, spokenId: 'banner'),
-                        )
-                      : null,
-                ),
-                const SizedBox(height: 16),
-
-                // Structured Spending Snapshot Surface (Zero Card Stack)
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: tokens.surface,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: tokens.hairline),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                Expanded(
+                  child: ListView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                     children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: tokens.cobaltTint,
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              Icons.insights_rounded,
-                              size: 19,
-                              color: tokens.cobalt,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                'Spending Snapshot',
-                                style: TextStyle(
-                                  color: tokens.textPrimary,
-                                  fontSize: 16.5,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.25,
+                      BunnyVoiceBanner(
+                        customizable: true,
+                        voiceService: voice,
+                        pose: BunnyMascotPose.voiceGuide,
+                        message: bannerMessage,
+                        actionLabel: voice == null ? 'Speak' : null,
+                        onAction: voice == null
+                            ? () => unawaited(
+                                _speakMessage(
+                                  bannerMessage,
+                                  spokenId: 'banner',
                                 ),
-                              ),
-                            ),
-                          ),
-                          PulseGlowDot(
-                            size: 6.5,
-                            color: tokens.cobalt,
-                            active: _loadingInsights || _insights != null,
-                          ),
-                        ],
+                              )
+                            : null,
                       ),
-                      const SizedBox(height: 12),
-                      if (_insights == null)
-                        Text(
-                          'Review your highest spending categories, recurring trends, and pending friend settlements.',
-                          style: TextStyle(
-                            color: tokens.textSecondary,
-                            fontSize: 13.5,
-                            height: 1.4,
-                          ),
-                        )
-                      else ...[
-                        Text(
-                          _insights!.headline,
-                          style: AppTheme.tabular(
-                            TextStyle(
-                              color: tokens.textPrimary,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              height: 1.35,
-                            ),
-                          ),
-                        ),
-                        if (_insights!.topCategorySummary.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            _insights!.topCategorySummary,
-                            style: AppTheme.tabular(
-                              TextStyle(
-                                color: tokens.textPrimary,
-                                fontSize: 13.5,
-                                height: 1.4,
-                              ),
-                            ),
-                          ),
-                        ],
-                        if (_insights!.splitSummary.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            _insights!.splitSummary,
-                            style: AppTheme.tabular(
-                              TextStyle(
-                                color: tokens.textSecondary,
-                                fontSize: 13.5,
-                                height: 1.4,
-                              ),
-                            ),
-                          ),
-                        ],
-                        if (_insights!.tips.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          Divider(
-                            height: 1,
-                            thickness: 1,
-                            color: tokens.hairline,
-                          ),
-                          const SizedBox(height: 10),
-                          ..._insights!.tips.map(
-                            (tip) => Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Container(
-                                      width: 5,
-                                      height: 5,
-                                      decoration: BoxDecoration(
-                                        color: tokens.cobalt,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 9),
-                                  Expanded(
-                                    child: Text(
-                                      tip,
-                                      style: AppTheme.tabular(
-                                        TextStyle(
-                                          color: tokens.textPrimary,
-                                          fontSize: 13.5,
-                                          height: 1.4,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 10),
-                        _ResponseVoiceControls(
-                          voiceService: voice,
-                          idleBool: _idleBool,
-                          isThisSpoken: _activeSpokenId == 'insights',
-                          onSpeakToggle: () => unawaited(
-                            _speakMessage(
-                              _formatInsightsForSpeech(_insights!),
-                              spokenId: 'insights',
-                            ),
-                          ),
-                          onMuteToggle: () => unawaited(_toggleMute()),
-                        ),
-                      ],
-                      const SizedBox(height: 14),
-                      SpringTapScale(
-                        springWhenNoCallback: true,
-                        enabled: !_loadingInsights,
-                        child: FilledButton.icon(
-                          onPressed: _loadingInsights
-                              ? null
-                              : _generateInsights,
-                          icon: _loadingInsights
-                              ? const ExcludeSemantics(
-                                  child: SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                                )
-                              : const Icon(Icons.auto_awesome_rounded),
-                          label: Text(
-                            _loadingInsights
-                                ? 'Analyzing ledger...'
-                                : (_insights == null
-                                      ? 'Analyze My Spending'
-                                      : 'Refresh Insights'),
-                          ),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(50),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                      const SizedBox(height: 16),
 
-                SafeAnimatedSize(
-                  duration: const Duration(milliseconds: 220),
-                  curve: MotionSprings.easeOutExpo,
-                  alignment: Alignment.topCenter,
-                  child: AnimatedSwitcher(
-                    duration: disableAnimations
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    child: _error == null
-                        ? const SizedBox.shrink()
-                        : Padding(
-                            key: ValueKey('err_${_error}_$_showUpgrade'),
-                            padding: const EdgeInsets.only(top: 14),
-                            child: (_retryAfter != null || _showUpgrade)
-                                ? RateLimitCooldownBanner(
-                                    message: _error!,
-                                    retryAfter: _retryAfter,
-                                    showUpgradeCta: paidPlansEnabled && _showUpgrade,
-                                    onUpgradeTap: () {
-                                      Navigator.pop(context);
-                                      widget.onOpenProPlan();
-                                    },
-                                  )
-                                : AccessibleErrorBanner(message: _error!),
-                          ),
-                  ),
-                ),
-
-                const SizedBox(height: 22),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'Ask About Your Ledger',
-                    style: TextStyle(
-                      color: tokens.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.25,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-
-                // Quick Insight Prompts
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _quickQuestions.map((q) {
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: _loadingAnswer
-                          ? null
-                          : () => unawaited(_askQuestion(q)),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 13,
-                          vertical: 8,
-                        ),
+                      // Structured Spending Snapshot Surface (Zero Card Stack)
+                      Container(
+                        padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
                           color: tokens.surface,
-                          borderRadius: BorderRadius.circular(999),
+                          borderRadius: BorderRadius.circular(22),
                           border: Border.all(color: tokens.hairline),
                         ),
-                        child: Text(
-                          q,
-                          style: TextStyle(
-                            color: tokens.textPrimary,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 12),
-
-                // Question Input Bar with Mic Dictation + Send
-                ValueListenableBuilder<bool>(
-                  valueListenable: voice?.isListening ?? _idleBool,
-                  builder: (context, isListening, _) {
-                    return ValueListenableBuilder<double>(
-                      valueListenable: voice?.soundLevel ?? _idleLevel,
-                      builder: (context, level, _) {
-                        return Column(
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: tokens.cobaltTint,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Icon(
+                                    Icons.insights_rounded,
+                                    size: 19,
+                                    color: tokens.cobalt,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
                                 Expanded(
-                                  child: TextField(
-                                    controller: _questionController,
-                                    enabled: !_loadingAnswer,
-                                    textInputAction: TextInputAction.send,
-                                    onSubmitted: (_) =>
-                                        unawaited(_askQuestion()),
-                                    style: TextStyle(
-                                      color: tokens.textPrimary,
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                    decoration: InputDecoration(
-                                      labelText: 'Ask a financial question',
-                                      hintText: isListening
-                                          ? 'Listening to your question...'
-                                          : 'e.g., How much did I spend on travel?',
-                                      filled: true,
-                                      fillColor: tokens.surface,
-                                      suffixIcon: IconButton(
-                                        icon: isListening
-                                            ? VoiceEqualizerBars(
-                                                active: true,
-                                                level: level.clamp(0.2, 1.0),
-                                                color: tokens.cobalt,
-                                                height: 16,
-                                                barCount: 4,
-                                              )
-                                            : Icon(
-                                                Icons.mic_none_rounded,
-                                                color: tokens.cobalt,
-                                              ),
-                                        tooltip: isListening
-                                            ? 'Stop voice question'
-                                            : 'Ask by voice',
-                                        constraints: const BoxConstraints(
-                                          minWidth: 48,
-                                          minHeight: 48,
-                                        ),
-                                        onPressed: _loadingAnswer
-                                            ? null
-                                            : () => unawaited(
-                                                _toggleMicQuestion(),
-                                              ),
+                                  child: Semantics(
+                                    header: true,
+                                    child: Text(
+                                      'Spending Snapshot',
+                                      style: TextStyle(
+                                        color: tokens.textPrimary,
+                                        fontSize: 16.5,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.25,
                                       ),
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                SpringTapScale(
-                                  springWhenNoCallback: true,
-                                  enabled: !_loadingAnswer,
-                                  child: FilledButton(
-                                    onPressed: _loadingAnswer
-                                        ? null
-                                        : () => unawaited(_askQuestion()),
-                                    style: FilledButton.styleFrom(
-                                      minimumSize: const Size(52, 54),
-                                      padding: EdgeInsets.zero,
-                                    ),
-                                    child: _loadingAnswer
-                                        ? const ExcludeSemantics(
-                                            child: SizedBox(
-                                              width: 18,
-                                              height: 18,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                              ),
-                                            ),
-                                          )
-                                        : const Icon(
-                                            Icons.arrow_upward_rounded,
-                                            semanticLabel: 'Send question',
-                                          ),
-                                  ),
+                                PulseGlowDot(
+                                  size: 6.5,
+                                  color: tokens.cobalt,
+                                  active: _loadingInsights || _insights != null,
                                 ),
                               ],
                             ),
-                          ],
-                        );
-                      },
-                    );
-                  },
-                ),
-                const SizedBox(height: 18),
-
-                // Q&A Thread: Obsidian User Bubble + Pure White Hairline Bunny Bubble
-                ..._qaHistory.asMap().entries.map((item) {
-                  final entryIndex = item.key;
-                  final qa = item.value;
-                  final bubbleId = 'qa_${_qaHistory.length - entryIndex}';
-                  final userBubbleBg = isDark
-                      ? tokens.obsidianPill
-                      : tokens.obsidian;
-
-                  return StaggeredSlideFade(
-                    key: ValueKey(bubbleId),
-                    index: entryIndex,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // User Question Bubble (Obsidian)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 520),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 15,
-                                  vertical: 11,
+                            const SizedBox(height: 12),
+                            if (_insights == null)
+                              Text(
+                                'Review your highest spending categories, recurring trends, and pending friend settlements.',
+                                style: TextStyle(
+                                  color: tokens.textSecondary,
+                                  fontSize: 13.5,
+                                  height: 1.4,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: userBubbleBg,
-                                  borderRadius: const BorderRadius.only(
-                                    topLeft: Radius.circular(18),
-                                    topRight: Radius.circular(18),
-                                    bottomLeft: Radius.circular(18),
-                                    bottomRight: Radius.circular(4),
-                                  ),
-                                ),
-                                child: Text(
-                                  qa.question,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
+                              )
+                            else ...[
+                              Text(
+                                _insights!.headline,
+                                style: AppTheme.tabular(
+                                  TextStyle(
+                                    color: tokens.textPrimary,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
                                     height: 1.35,
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-
-                          // Bunny Answer Bubble (Pure White Hairline)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 560),
-                              child: Container(
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: tokens.surface,
-                                  borderRadius: const BorderRadius.only(
-                                    topLeft: Radius.circular(4),
-                                    topRight: Radius.circular(18),
-                                    bottomLeft: Radius.circular(18),
-                                    bottomRight: Radius.circular(18),
+                              if (_insights!.topCategorySummary.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  _insights!.topCategorySummary,
+                                  style: AppTheme.tabular(
+                                    TextStyle(
+                                      color: tokens.textPrimary,
+                                      fontSize: 13.5,
+                                      height: 1.4,
+                                    ),
                                   ),
-                                  border: Border.all(color: tokens.hairline),
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
+                              ],
+                              if (_insights!.splitSummary.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  _insights!.splitSummary,
+                                  style: AppTheme.tabular(
+                                    TextStyle(
+                                      color: tokens.textSecondary,
+                                      fontSize: 13.5,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              if (_insights!.tips.isNotEmpty) ...[
+                                const SizedBox(height: 12),
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: tokens.hairline,
+                                ),
+                                const SizedBox(height: 10),
+                                ..._insights!.tips.map(
+                                  (tip) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        const BunnyMascotStage(
-                                          pose: BunnyMascotPose.voiceGuide,
-                                          size: 28,
-                                          circular: true,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Flexible(
-                                          child: Text(
-                                            'Bunny Coach',
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 6,
+                                          ),
+                                          child: Container(
+                                            width: 5,
+                                            height: 5,
+                                            decoration: BoxDecoration(
                                               color: tokens.cobalt,
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w700,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 9),
+                                        Expanded(
+                                          child: Text(
+                                            tip,
+                                            style: AppTheme.tabular(
+                                              TextStyle(
+                                                color: tokens.textPrimary,
+                                                fontSize: 13.5,
+                                                height: 1.4,
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      qa.answer,
-                                      style: AppTheme.tabular(
-                                        TextStyle(
-                                          color: tokens.textPrimary,
-                                          fontSize: 14,
-                                          height: 1.45,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 10),
+                              _ResponseVoiceControls(
+                                voiceService: voice,
+                                idleBool: _idleBool,
+                                isThisSpoken: _activeSpokenId == 'insights',
+                                onSpeakToggle: () => unawaited(
+                                  _speakMessage(
+                                    _formatInsightsForSpeech(_insights!),
+                                    spokenId: 'insights',
+                                  ),
+                                ),
+                                onMuteToggle: () => unawaited(_toggleMute()),
+                              ),
+                            ],
+                            const SizedBox(height: 14),
+                            SpringTapScale(
+                              springWhenNoCallback: true,
+                              enabled: !_loadingInsights,
+                              child: FilledButton.icon(
+                                onPressed: _loadingInsights
+                                    ? null
+                                    : _generateInsights,
+                                icon: _loadingInsights
+                                    ? const ExcludeSemantics(
+                                        child: SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
                                         ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    _ResponseVoiceControls(
-                                      voiceService: voice,
-                                      idleBool: _idleBool,
-                                      isThisSpoken: _activeSpokenId == bubbleId,
-                                      onSpeakToggle: () => unawaited(
-                                        _speakMessage(
-                                          qa.answer,
-                                          spokenId: bubbleId,
-                                        ),
-                                      ),
-                                      onMuteToggle: () =>
-                                          unawaited(_toggleMute()),
-                                    ),
-                                  ],
+                                      )
+                                    : const Icon(Icons.auto_awesome_rounded),
+                                label: Text(
+                                  _loadingInsights
+                                      ? 'Analyzing ledger...'
+                                      : (_insights == null
+                                            ? 'Analyze My Spending'
+                                            : 'Refresh Insights'),
+                                ),
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(50),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  );
-                }),
 
-                // Smart Pro Plan Promotion Row
-                if (paidPlansEnabled && (!widget.currentUser.isProActive || _showUpgrade)) ...[
-                  const SizedBox(height: 6),
-                  MonetraProSpotlightRow(
-                    title: 'Unlock 50 AI Coach answers/day',
-                    subtitle: 'Upgrade to Monetra Pro for deeper insights & higher daily limits',
-                    badgeText: 'PRO',
-                    isProActive: widget.currentUser.isProActive,
-                    onTap: () {
-                      Navigator.pop(context);
-                      widget.onOpenProPlan();
+                      SafeAnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        curve: MotionSprings.easeOutExpo,
+                        alignment: Alignment.topCenter,
+                        child: AnimatedSwitcher(
+                          duration: disableAnimations
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          child: _error == null
+                              ? const SizedBox.shrink()
+                              : Padding(
+                                  key: ValueKey('err_${_error}_$_showUpgrade'),
+                                  padding: const EdgeInsets.only(top: 14),
+                                  child: (_retryAfter != null || _showUpgrade)
+                                      ? RateLimitCooldownBanner(
+                                          message: _error!,
+                                          retryAfter: _retryAfter,
+                                          showUpgradeCta:
+                                              paidPlansEnabled && _showUpgrade,
+                                          onUpgradeTap: () {
+                                            Navigator.pop(context);
+                                            widget.onOpenProPlan();
+                                          },
+                                        )
+                                      : AccessibleErrorBanner(message: _error!),
+                                ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 22),
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          'Ask About Your Ledger',
+                          style: TextStyle(
+                            color: tokens.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.25,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Quick Insight Prompts
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: _quickQuestions.map((q) {
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: _loadingAnswer
+                                ? null
+                                : () => unawaited(_askQuestion(q)),
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 13,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tokens.surface,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: tokens.hairline),
+                              ),
+                              child: Text(
+                                q,
+                                style: TextStyle(
+                                  color: tokens.textPrimary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Q&A Thread: Obsidian User Bubble + Pure White Hairline Bunny Bubble
+                      ..._qaHistory.asMap().entries.map((item) {
+                        final entryIndex = item.key;
+                        final qa = item.value;
+                        final bubbleId = 'qa_${_qaHistory.length - entryIndex}';
+                        final userBubbleBg = isDark
+                            ? tokens.obsidianPill
+                            : tokens.obsidian;
+
+                        return StaggeredSlideFade(
+                          key: entryIndex == 0
+                              ? _latestAnswer
+                              : ValueKey(bubbleId),
+                          index: entryIndex,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // User Question Bubble (Obsidian)
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 520,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 15,
+                                        vertical: 11,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: userBubbleBg,
+                                        borderRadius: const BorderRadius.only(
+                                          topLeft: Radius.circular(18),
+                                          topRight: Radius.circular(18),
+                                          bottomLeft: Radius.circular(18),
+                                          bottomRight: Radius.circular(4),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        qa.question,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+
+                                // Bunny Answer Bubble (Pure White Hairline)
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 560,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                        color: tokens.surface,
+                                        borderRadius: const BorderRadius.only(
+                                          topLeft: Radius.circular(4),
+                                          topRight: Radius.circular(18),
+                                          bottomLeft: Radius.circular(18),
+                                          bottomRight: Radius.circular(18),
+                                        ),
+                                        border: Border.all(
+                                          color: tokens.hairline,
+                                        ),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              const BunnyMascotStage(
+                                                pose:
+                                                    BunnyMascotPose.voiceGuide,
+                                                size: 28,
+                                                circular: true,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Flexible(
+                                                child: Text(
+                                                  'Bunny Coach',
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: tokens.cobalt,
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            qa.answer,
+                                            style: AppTheme.tabular(
+                                              TextStyle(
+                                                color: tokens.textPrimary,
+                                                fontSize: 14,
+                                                height: 1.45,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          _ResponseVoiceControls(
+                                            voiceService: voice,
+                                            idleBool: _idleBool,
+                                            isThisSpoken:
+                                                _activeSpokenId == bubbleId,
+                                            onSpeakToggle: () => unawaited(
+                                              _speakMessage(
+                                                qa.answer,
+                                                spokenId: bubbleId,
+                                              ),
+                                            ),
+                                            onMuteToggle: () =>
+                                                unawaited(_toggleMute()),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }),
+
+                      // Smart Pro Plan Promotion Row
+                      if (paidPlansEnabled &&
+                          (!widget.currentUser.isProActive ||
+                              _showUpgrade)) ...[
+                        const SizedBox(height: 6),
+                        MonetraProSpotlightRow(
+                          title: 'Unlock 50 AI Coach answers/day',
+                          subtitle: 'Upgrade to Monetra Pro for deeper insights & higher daily limits',
+                          badgeText: 'PRO',
+                          isProActive: widget.currentUser.isProActive,
+                          onTap: () {
+                            Navigator.pop(context);
+                            widget.onOpenProPlan();
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: voice?.isListening ?? _idleBool,
+                    builder: (context, isListening, _) {
+                      return ValueListenableBuilder<double>(
+                        valueListenable: voice?.soundLevel ?? _idleLevel,
+                        builder: (context, level, _) {
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _questionController,
+                                      enabled: !_loadingAnswer,
+                                      textInputAction: TextInputAction.send,
+                                      onSubmitted: (_) =>
+                                          unawaited(_askQuestion()),
+                                      style: TextStyle(
+                                        color: tokens.textPrimary,
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                      decoration: InputDecoration(
+                                        labelText: 'Ask a financial question',
+                                        hintText: isListening
+                                            ? 'Listening to your question...'
+                                            : 'e.g., How much did I spend on travel?',
+                                        filled: true,
+                                        fillColor: tokens.surface,
+                                        suffixIcon: IconButton(
+                                          icon: isListening
+                                              ? VoiceEqualizerBars(
+                                                  active: true,
+                                                  level: level.clamp(0.2, 1.0),
+                                                  color: tokens.cobalt,
+                                                  height: 16,
+                                                  barCount: 4,
+                                                )
+                                              : Icon(
+                                                  Icons.mic_none_rounded,
+                                                  color: tokens.cobalt,
+                                                ),
+                                          tooltip: isListening
+                                              ? 'Stop voice question'
+                                              : 'Ask by voice',
+                                          constraints: const BoxConstraints(
+                                            minWidth: 48,
+                                            minHeight: 48,
+                                          ),
+                                          onPressed: _loadingAnswer
+                                              ? null
+                                              : () => unawaited(
+                                                  _toggleMicQuestion(),
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  SpringTapScale(
+                                    springWhenNoCallback: true,
+                                    enabled: !_loadingAnswer,
+                                    child: FilledButton(
+                                      onPressed: _loadingAnswer
+                                          ? null
+                                          : () => unawaited(_askQuestion()),
+                                      style: FilledButton.styleFrom(
+                                        minimumSize: const Size(52, 54),
+                                        padding: EdgeInsets.zero,
+                                      ),
+                                      child: _loadingAnswer
+                                          ? const ExcludeSemantics(
+                                              child: SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                    ),
+                                              ),
+                                            )
+                                          : const Icon(
+                                              Icons.arrow_upward_rounded,
+                                              semanticLabel: 'Send question',
+                                            ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
+                      );
                     },
                   ),
-                ],
+                ),
               ],
             ),
           ),

@@ -1,0 +1,94 @@
+// Local-only account integration check. No production credentials or actual mail.
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const requireServer=require('node:module').createRequire(path.resolve(__dirname,'../hosting/package.json'));
+const projectId='demo-monetra';
+const authHost='127.0.0.1:9399', dbHost='127.0.0.1:8380';
+Object.assign(process.env,{FIREBASE_AUTH_EMULATOR_HOST:authHost,FIRESTORE_EMULATOR_HOST:dbHost,
+  GCLOUD_PROJECT:projectId,MONETRA_SERVER_SECRET:'local-only-test-secret-is-never-used-in-production'});
+const app=requireServer('firebase-admin/app').initializeApp({projectId});
+const db=requireServer('firebase-admin/firestore').getFirestore(app);
+const auth=requireServer('firebase-admin/auth').getAuth(app);
+const mail=require('../hosting/server/mail');
+let code;
+mail.mailConfigured=()=>true;
+mail.sendCode=async(_,otp)=>{code=otp};
+const signup=require('../hosting/api/signup');
+const remove=require('../hosting/api/delete-account');
+const run=Date.now().toString(36), email='user'+run+'@example.invalid',password='demo-password-'+run;
+const base='http://'+dbHost+'/v1/projects/'+projectId+'/databases/(default)/documents';
+const resource='projects/'+projectId+'/databases/(default)/documents/';
+async function api(handler,body,token) {
+  let status=200;
+  await handler({method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body},
+    {setHeader(){},status(n){status=n;return this},end(){},json(){}});
+  return status;
+}
+async function login(method,credentials) {
+  const result=await fetch('http://'+authHost+'/identitytoolkit.googleapis.com/v1/accounts:'+method+'?key=demo',
+    {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...credentials,returnSecureToken:true})});
+  assert.equal(result.status,200);
+  return result.json();
+}
+async function request(token,url,method='GET',body,status=200){
+  const r=await fetch(base+url,{method,headers:{Authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(body)});
+  if(r.status!==status)throw Error(method+' '+url+' returned '+r.status+' expected '+status+' '+(await r.text()).slice(0,360));
+}
+const str=stringValue=>({stringValue});
+async function main(){
+  const source=require('node:fs').readFileSync(path.resolve(__dirname,'../firestore.rules'),'utf8');
+  const rules=await fetch('http://'+dbHost+'/emulator/v1/projects/'+projectId+':securityRules',{method:'PUT',
+    headers:{'content-type':'application/json'},body:JSON.stringify({rules:{files:[{name:'firestore.rules',content:source}]}})});
+  assert.equal(rules.status,200,await rules.text());
+  assert.equal(await api(signup,{action:'send',email}),200);
+  assert.match(code,/^\d{6}$/);
+  assert.equal(await api(signup,{action:'verify',email,password,code}),200);
+  const {localId:uid,idToken:token}=await login('signInWithPassword',{email,password});
+  assert.equal((await auth.getUser(uid)).emailVerified,true);
+  const name='users/'+uid;
+  const handle='test_'+run;
+  await request(token,'/'+name,'PATCH',{fields:{uid:str(uid),email:str(email),displayName:str('Test User'),
+    friendUids:{arrayValue:{values:[]}},username:{nullValue:null},planTier:str('free'),
+    hasCompletedOnboarding:{booleanValue:false},createdAt:{integerValue:String(Date.now())}}});
+  await request(token,'/'+name);
+  const timestamp=fieldPath=>({fieldPath,setToServerValue:'REQUEST_TIME'});
+  await request(token,':commit','POST',{writes:[{update:{name:resource+name+'/rateLimits/2026-12-31',
+    fields:{friendEmailLookup:{integerValue:'1'}}},updateTransforms:[timestamp('updatedAt')]}]});
+  await request(token,':commit','POST',{writes:[
+    {update:{name:resource+'usernames/'+handle,fields:{uid:str(uid),username:str(handle),displayName:str('Test User')}},
+      updateTransforms:[timestamp('createdAt')]},
+    {update:{name:resource+name,fields:{username:str(handle)}},updateMask:{fieldPaths:['username']}}
+  ]});
+  await request(token,'/'+name+'?updateMask.fieldPaths=hasCompletedOnboarding','PATCH',{fields:{hasCompletedOnboarding:{booleanValue:true}}});
+  const second=await login('signUp',{email:'other'+run+'@example.invalid',password});
+  await request(second.idToken,'/'+name,'GET',undefined,403);
+  await auth.updateUser(second.localId,{emailVerified:true});
+  const other=await login('signInWithPassword',{email:second.email,password});
+  await request(other.idToken,'/'+name,'GET',undefined,403);
+  await request(other.idToken,'/_signupCodes/'+handle,'GET',undefined,403);
+  const again=await login('signInWithPassword',{email,password});
+  assert.equal(again.localId,uid);
+  await request(again.idToken,'/'+name);
+  console.log('Signup, username, verification, privacy and returning sign-in passed');
+  const solo=db.doc('expenses/solo'+run),shared=db.doc('expenses/shared'+run);
+  await request(token,'/expenses/'+solo.id,'PATCH',{fields:{
+    id:str(solo.id),title:str('Test lunch'),totalPaise:{integerValue:'24900'},category:str('food'),
+    createdAt:{integerValue:String(Date.now())},receiptUrl:{nullValue:null},isSplit:{booleanValue:false},
+    paidByUid:str(uid),splitMode:{nullValue:null},participantIds:{arrayValue:{values:[str(uid)]}},
+    shares:{mapValue:{fields:{[uid]:{integerValue:'24900'}}}},isSettlement:{booleanValue:false}
+  }});
+  await request(again.idToken,'/expenses/'+solo.id);
+  await request(other.idToken,'/expenses/'+solo.id,'GET',undefined,403);
+  console.log('Private expense save, reload and access checks passed');
+  await shared.set({participantIds:[uid,other.localId]});
+  assert.equal(await api(remove,{confirm:true},again.idToken),200);
+  assert.equal((await solo.get()).exists,false);
+  assert.equal((await shared.get()).exists,true);
+  assert.equal((await db.doc(name).get()).exists,false);
+  assert.equal((await db.doc('usernames/'+handle).get()).exists,false);
+  await assert.rejects(auth.getUser(uid),{code:'auth/user-not-found'});
+  await auth.deleteUser(other.localId);
+  await shared.delete();
+  console.log('Deletion passed. Shared bill retained.');
+}
+main().catch(e=>{console.error(e.message.slice(0,650));process.exitCode=1}).finally(()=>app.delete());

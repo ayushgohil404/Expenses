@@ -7,7 +7,7 @@ Welcome to **Monetra**, your fast, privacy-first app for tracking personal spend
 ## 1. Getting Started
 
 ### Step 1: Sign in
-Choose **Continue with Google** and pick your Google account. To sign up by email, select **Continue with email > Create an account**, choose a password, and enter the six-digit code within ten minutes. You can also choose **Verify by email link instead**, open the Firebase link, then return to Monetra and tap **I’ve verified my email**. If you already have a Monetra email and password account, choose **Continue with email**, enter those credentials and tap **Sign in**. Your @username is for finding friends.
+Choose **Continue with Google** and pick your Google account. To sign up by email, select **Continue with email > Create an account**, choose a password, and follow the verification prompt. If you receive a code, enter it within ten minutes. If you receive a link, open it and return to Monetra to tap **I’ve verified my email**. If you already have a Monetra email and password account, choose **Continue with email**, enter those credentials and tap **Sign in**. Your @username is for finding friends.
 
 ### Step 2: Pick Your Permanent `@username`
 On your very first login, you'll land on **Choose Username**:
@@ -159,3 +159,8 @@ After a successful payment, tap **Share receipt** in your UPI app and choose **M
 Check the merchant, amount, date and category. Correct any field or choose **Edit or Split with Friends** for the full editor. Tap **Confirm & add** to save a personal expense. Closing the sheet without confirming discards the draft.
 
 Monetra reads common INR payment messages locally. If needed, you can allow AI to read other messages or images, or choose **Enter Details**. To reset this choice, open **Settings > Share to Track > Ask before AI scans**.
+
+
+## Android home screen
+
+Long-press the home screen, open Widgets, and find Monetra. The dashboard shows recent entries. Bunny balance shows your personal total in a square. Bunny shortcuts gives you Personal and Split buttons without displaying amounts. Choose the shortcut bar if you prefer to keep balances off your home screen.

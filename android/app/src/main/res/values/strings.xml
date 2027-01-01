@@ -30,4 +30,8 @@
     <string name="widget_syncing">Monetra</string>
     <string name="widget_open_app">Open Monetra to sync</string>
     <string name="widget_empty">No expenses yet</string>
+    <string name="bunny_balance">Bunny balance</string>
+    <string name="bunny_balance_description">See personal spending at a glance. Tap to open Monetra.</string>
+    <string name="bunny_bar">Bunny shortcuts</string>
+    <string name="bunny_bar_description">Quickly add a personal expense or a split without showing your balance.</string>
 </resources>

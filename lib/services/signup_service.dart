@@ -9,6 +9,24 @@ class SignupException implements Exception {
   final String message;
 }
 
+Future<bool> codeDeliveryReady() async {
+  final uri = serverEndpoint('signup');
+  if (uri == null) return false;
+  try {
+    final response = await http
+        .post(
+          uri,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'action': 'ready'}),
+        )
+        .timeout(const Duration(seconds: 6));
+    return response.statusCode == 200 &&
+        jsonDecode(response.body)['ok'] == true;
+  } catch (_) {
+    return false;
+  }
+}
+
 Future<void> signupRequest(String email, String? code, String password) async {
   final uri = serverEndpoint('signup');
   if (uri == null) {

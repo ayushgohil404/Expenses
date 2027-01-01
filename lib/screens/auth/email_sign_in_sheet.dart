@@ -27,6 +27,19 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
   bool _sent = false;
   bool _hidden = true;
   bool _busy = false;
+  bool? _codeAvailable;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.register != signupRequest) {
+      _codeAvailable = true;
+    } else {
+      codeDeliveryReady().then((ready) {
+        if (mounted) setState(() => _codeAvailable = ready);
+      });
+    }
+  }
+
   String? _error;
 
   @override
@@ -46,7 +59,11 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
     });
     try {
       final email = _email.text.trim();
-      if (_signup && useLink) {
+      if (_signup && !_sent && _codeAvailable == null && !useLink) {
+        setState(() => _busy = false);
+        return;
+      }
+      if (_signup && !_sent && (useLink || _codeAvailable == false)) {
         final result = await FirebaseAuth.instance
             .createUserWithEmailAndPassword(
               email: email,
@@ -172,7 +189,9 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
                         _sent
                             ? 'Enter the six-digit code sent to ${_email.text.trim()}. It expires in 10 minutes.'
                             : _signup
-                            ? 'Monetra is free. We’ll send a code to verify your email.'
+                            ? _codeAvailable == true
+                                  ? 'Monetra is free. We’ll send a code to verify your email.'
+                                  : 'Monetra is free. Verify your email to finish creating your account.'
                             : 'Use your Monetra password. If you joined with Google, continue with Google.',
                       ),
                       const SizedBox(height: 20),
@@ -283,18 +302,26 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
                         style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(52),
                         ),
-                        onPressed: _busy ? null : _submit,
+                        onPressed: _busy || (_signup && _codeAvailable == null)
+                            ? null
+                            : _submit,
                         child: Text(
                           _busy
                               ? 'Please wait…'
                               : _sent
                               ? 'Verify & create account'
                               : _signup
-                              ? 'Send code'
+                              ? _codeAvailable == null
+                                    ? 'Please wait…'
+                                    : _codeAvailable!
+                                    ? 'Send code'
+                                    : 'Send verification link'
                               : 'Sign in',
                         ),
                       ),
-                      if (_signup && !_sent)
+                      if (_signup && !_sent && _codeAvailable == true)
+                        const SizedBox(height: 12),
+                      if (_signup && !_sent && _codeAvailable == true)
                         OutlinedButton(
                           onPressed: _busy
                               ? null

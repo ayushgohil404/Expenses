@@ -65,6 +65,20 @@
                 android:resource="@xml/expense_tracker_widget_info"/>
         </receiver>
 
+        <receiver android:name=".BunnyBalanceProvider" android:exported="false" android:label="@string/bunny_balance">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/bunny_balance"/>
+        </receiver>
+
+        <receiver android:name=".BunnyBarProvider" android:exported="false" android:label="@string/bunny_bar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/bunny_bar"/>
+        </receiver>
+
         <!-- Required by flutter_local_notifications v19 for scheduled & reboot reminders -->
         <receiver
             android:exported="false"

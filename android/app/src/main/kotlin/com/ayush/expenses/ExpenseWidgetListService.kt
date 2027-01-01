@@ -32,7 +32,7 @@ class ExpenseWidgetListService : RemoteViewsService() {
     }
 }
 
-private class ExpenseRemoteViewsFactory(
+internal class ExpenseRemoteViewsFactory(
     private val context: Context,
 ) : RemoteViewsService.RemoteViewsFactory {
 
@@ -177,6 +177,8 @@ private class ExpenseRemoteViewsFactory(
 
         val splitSummary = money.splitSummary(splitNetTotalPaise)
         WidgetSnapshot(uid, money, personalTotalPaise, splitNetTotalPaise, dynamicInsight).save(prefs)
+
+        ExpenseTrackerWidgetProvider.refreshSmall(context)
 
         // Partially update header totals, status pill & insight strip without resetting the ListView.
         val manager = AppWidgetManager.getInstance(context)

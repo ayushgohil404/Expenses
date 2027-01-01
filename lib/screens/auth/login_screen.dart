@@ -490,7 +490,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ),
                                     if (widget.onEmailSignIn
                                         case final signIn?) ...[
-                                      const SizedBox(height: 10),
+                                      const SizedBox(height: 16),
                                       OutlinedButton.icon(
                                         style: OutlinedButton.styleFrom(
                                           minimumSize: const Size(48, 52),

@@ -835,6 +835,9 @@ void main() {
     expect(find.text('AI Spending Coach'), findsOneWidget);
     expect(find.text('Spending Snapshot'), findsOneWidget);
     expect(find.byTooltip('Ask by voice'), findsOneWidget);
+    final composer = find.byTooltip('Ask by voice');
+    final originalY = tester.getCenter(composer).dy;
+    expect(originalY, greaterThan(tester.getSize(find.byType(Scaffold).first).height - 90));
     expect(tester.takeException(), isNull);
 
     // Analyze My Spending -> insights populate cleanly under reduced motion.
@@ -867,6 +870,7 @@ void main() {
       findsWidgets,
     );
     expect(find.text('Bunny Coach'), findsOneWidget);
+    expect(tester.getCenter(composer).dy, closeTo(originalY, 1));
 
     expect(find.text('Unlock 50 AI Coach answers/day'), findsNothing);
     expect(tester.takeException(), isNull);

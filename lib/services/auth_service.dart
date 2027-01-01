@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -63,16 +64,39 @@ class AuthService {
 
   static final RegExp _usernamePattern = RegExp(r'^[a-z0-9_]{3,20}$');
 
-  Stream<User?> get authStateChanges => _auth.userChanges();
+  // Emit only genuine account transitions. Token refreshes must not rebuild
+  // the navigator or start another profile creation.
+  Stream<User?> get authStateChanges => _auth
+      .userChanges()
+      .map((user) => (user: user, id: user?.uid, verified: user?.emailVerified))
+      .distinct((a, b) => a.id == b.id && a.verified == b.verified)
+      .map((state) => state.user);
+
+  String? _deletingUid;
+  Future<void> redirectToGoogle() async {
+    await _auth.signInWithRedirect(GoogleAuthProvider());
+  }
 
   User? get currentFirebaseUser => _auth.currentUser;
 
-  Stream<AppUser?> watchUserProfile(String uid) {
-    return _usersRef.doc(uid).snapshots().map((snapshot) {
-      final data = snapshot.data();
-      if (!snapshot.exists || data == null) return null;
-      return AppUser.fromMap(data, documentId: snapshot.id);
-    });
+  // One setup path for a popup, redirect, password, verification or restore.
+  // Never recreate a missing document after deletion has begun.
+  Stream<AppUser?> watchUserProfile(String uid) async* {
+    final user = _auth.currentUser;
+    if (user == null || user.uid != uid || !user.emailVerified) return;
+    final token = await user.getIdTokenResult();
+    if (token.claims?['email_verified'] != true) {
+      await user.getIdToken(true);
+    }
+    if (_deletingUid == uid || _auth.currentUser?.uid != uid) return;
+    final profile = await _ensureUserDocument(user);
+    if (_auth.currentUser?.uid != uid || _deletingUid == uid) return;
+    yield profile;
+    await for (final snapshot in _usersRef.doc(uid).snapshots()) {
+      if (_auth.currentUser?.uid != uid) return;
+      if (_deletingUid == uid || !snapshot.exists) continue;
+      yield AppUser.fromMap(snapshot.data()!, documentId: snapshot.id);
+    }
   }
 
   Future<AppUser?> fetchUserProfile(String uid) async {
@@ -89,14 +113,13 @@ class AuthService {
     );
     final user = result.user;
     if (user == null) throw StateError('No account returned.');
-    if (user.emailVerified) await _ensureUserDocument(user);
   }
 
-  /// Opens Google Sign-In, signs into Firebase Auth, and ensures `users/{uid}` exists.
-  Future<AppUser> signInWithGoogle() async {
+  Future<void> signInWithGoogle() async {
     if (kIsWeb) {
       final result = await _auth.signInWithPopup(GoogleAuthProvider());
-      return _ensureUserDocument(result.user!);
+      if (result.user == null) throw const AuthCancelledException();
+      return;
     }
     final googleUser = await _googleSignIn!.signIn();
     if (googleUser == null) {
@@ -118,16 +141,6 @@ class AuthService {
     if (firebaseUser == null) {
       throw Exception('Sign-in failed. No account returned by Firebase.');
     }
-
-    return _ensureUserDocument(firebaseUser);
-  }
-
-  /// Idempotent recovery hook if `users/{uid}` creation failed or timed out
-  /// right after sign-in (e.g., transient offline state).
-  Future<AppUser?> ensureUserDocumentForCurrentUser() async {
-    final firebaseUser = _auth.currentUser;
-    if (firebaseUser == null) return null;
-    return _ensureUserDocument(firebaseUser);
   }
 
   Future<AppUser> _ensureUserDocument(User firebaseUser) async {
@@ -173,6 +186,10 @@ class AuthService {
         return existing;
       }
 
+      if (_deletingUid == firebaseUser.uid ||
+          _auth.currentUser?.uid != firebaseUser.uid) {
+        throw const AuthCancelledException();
+      }
       final newUser = AppUser(
         uid: firebaseUser.uid,
         email: email,
@@ -187,7 +204,7 @@ class AuthService {
     });
 
     // Keep public-safe exact email & username mirrors synced (best-effort).
-    await _syncLookupMirrors(user);
+    unawaited(_syncLookupMirrors(user));
     return user;
   }
 
@@ -370,8 +387,11 @@ class AuthService {
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
 
-  bool get usesGoogle => _auth.currentUser?.providerData.any(
-      (provider) => provider.providerId == 'google.com') ?? false;
+  bool get usesGoogle =>
+      _auth.currentUser?.providerData.any(
+        (provider) => provider.providerId == 'google.com',
+      ) ??
+      false;
 
   Future<void> confirmIdentity(String uid, String password) async {
     final user = _auth.currentUser;
@@ -383,9 +403,9 @@ class AuthService {
         await user.reauthenticateWithProvider(GoogleAuthProvider());
       }
     } else {
-      await user.reauthenticateWithCredential(EmailAuthProvider.credential(
-        email: user.email!, password: password,
-      ));
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: user.email!, password: password),
+      );
     }
   }
 
@@ -402,29 +422,36 @@ class AuthService {
         'Account deletion is unavailable on this build. Contact ayushgohil7899@gmail.com.',
       );
     }
-    final token = await firebaseUser.getIdToken(true);
-    final response = await http
-        .post(
-          endpoint,
-          headers: {
-            'Authorization': 'Bearer $token',
-            'Content-Type': 'application/json',
-          },
-          body: jsonEncode({'confirm': true}),
-        )
-        .timeout(const Duration(seconds: 55));
-    if (response.statusCode == 401) {
-      throw const RecentLoginRequired();
+    if (_deletingUid != null) {
+      throw Exception('Deletion is already in progress.');
     }
-    if (response.statusCode != 200 || jsonDecode(response.body)['ok'] != true) {
-      throw Exception(
-        'Could not complete deletion. Retry or contact ayushgohil7899@gmail.com.',
-      );
-    }
-    await _auth.signOut();
+    _deletingUid = user.uid;
     try {
-      await _googleSignIn?.signOut();
-    } catch (_) {}
+      final token = await firebaseUser.getIdToken();
+      if (token == null) throw const RecentLoginRequired();
+      final response = await http
+          .post(
+            endpoint,
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'confirm': true}),
+          )
+          .timeout(const Duration(seconds: 55));
+      if (response.statusCode == 401) {
+        throw const RecentLoginRequired();
+      }
+      if (response.statusCode != 200 ||
+          jsonDecode(response.body)['ok'] != true) {
+        throw Exception(
+          'Could not complete deletion. Retry or contact ayushgohil7899@gmail.com.',
+        );
+      }
+      // The caller clears widget data and signs out once after confirmed deletion.
+    } finally {
+      _deletingUid = null;
+    }
   }
 
   /// Signs out from Google Sign-In (best-effort) and Firebase Auth.

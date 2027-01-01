@@ -107,6 +107,17 @@ class WidgetService {
   // A launcher can refresh between any two plugin calls.
   static const String keySnapshot = 'monetra_widget_snapshot';
 
+  Future<void> _refreshAndroid() async {
+    await Future.wait([
+      for (final name in {
+        androidWidgetName,
+        'BunnyBalanceProvider',
+        'BunnyBarProvider',
+      })
+        HomeWidget.updateWidget(androidName: name),
+    ]);
+  }
+
   Future<void> updateSummary({
     required String ownerUid,
     required int personalTotalPaise,
@@ -131,7 +142,7 @@ class WidgetService {
             'split': splitNetPaise,
           }),
         );
-        await HomeWidget.updateWidget(androidName: androidWidgetName);
+        await _refreshAndroid();
         return;
       }
       await Future.wait([
@@ -171,6 +182,10 @@ class WidgetService {
         HomeWidget.saveWidgetData<int>(keySplitNetPaise, 0),
       ]);
 
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await _refreshAndroid();
+        return;
+      }
       await HomeWidget.updateWidget(
         androidName: androidWidgetName,
         iOSName: iOSWidgetName,

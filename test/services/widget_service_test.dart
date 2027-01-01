@@ -13,6 +13,19 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late WidgetService service;
   late List<MethodCall> calls;
+  void expectRefreshes() {
+    expect(
+      calls
+          .where((c) => c.method == 'updateWidget')
+          .map((c) => c.arguments['android']),
+      unorderedEquals([
+        'ExpenseTrackerWidgetProvider',
+        'BunnyBalanceProvider',
+        'BunnyBarProvider',
+      ]),
+    );
+  }
+
   setUp(() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     service = WidgetService();
@@ -42,6 +55,8 @@ void main() {
       expect(calls.map((call) => call.method), [
         'saveWidgetData',
         'updateWidget',
+        'updateWidget',
+        'updateWidget',
       ]);
       expect(calls.first.arguments['id'], 'monetra_widget_snapshot');
       expect(jsonDecode(calls.first.arguments['data'] as String), {
@@ -52,7 +67,7 @@ void main() {
         'personal': 9999999999,
         'split': -125,
       });
-      expect(calls.last.arguments['android'], 'ExpenseTrackerWidgetProvider');
+      expectRefreshes();
     }
   });
 
@@ -66,7 +81,7 @@ void main() {
     expect(writes, containsPair('dynamic_insight_text', null));
     expect(writes, containsPair('personal_total_paise', 0));
     expect(writes, containsPair('split_net_paise', 0));
-    expect(calls.last.method, 'updateWidget');
+    expectRefreshes();
   });
 
   test(

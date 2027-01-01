@@ -24,11 +24,11 @@
             android:background="@drawable/widget_icon_badge_bg">
 
             <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
                 android:layout_gravity="center"
                 android:contentDescription="@null"
-                android:src="@drawable/ic_widget_wallet" />
+                android:src="@drawable/bunny_widget" />
         </FrameLayout>
 
         <LinearLayout

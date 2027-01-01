@@ -26,15 +26,30 @@ import es.antonborri.home_widget.HomeWidgetProvider
  * - Quick-add "Personal" and "Split" buttons opening `QuickAddExpenseActivity`
  *   directly over the home screen without launching Flutter.
  */
-class ExpenseTrackerWidgetProvider : HomeWidgetProvider() {
+open class ExpenseTrackerWidgetProvider : HomeWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_REFRESH_WIDGET) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, ExpenseTrackerWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)
+            refreshSmall(context)
             if (ids.isNotEmpty()) {
                 onUpdate(context, manager, ids, HomeWidgetPlugin.getData(context))
+            } else if (manager.getAppWidgetIds(ComponentName(context, BunnyBalanceProvider::class.java)).isNotEmpty()) {
+                // A standalone square has no collection adapter to reload the totals.
+                val pending = goAsync()
+                val app = context.applicationContext
+                kotlin.concurrent.thread(name = "MonetraWidgetSync") {
+                    val source = ExpenseRemoteViewsFactory(app)
+                    try {
+                        source.onCreate()
+                        source.onDataSetChanged()
+                    } finally {
+                        source.onDestroy()
+                        pending.finish()
+                    }
+                }
             }
             return
         }
@@ -100,6 +115,23 @@ class ExpenseTrackerWidgetProvider : HomeWidgetProvider() {
         )
 
         appWidgetIds.forEach { widgetId ->
+            if (this is BunnyBalanceProvider || this is BunnyBarProvider) {
+                val square = this is BunnyBalanceProvider
+                val layout = if (square) R.layout.bunny_balance else R.layout.bunny_bar
+                val widget = RemoteViews(context.packageName, layout).apply {
+                    setOnClickPendingIntent(R.id.widget_container, openAppIntent)
+                    if (square) {
+                        setTextViewText(R.id.widget_personal_total, snapshot?.let {
+                            it.money.format(it.personal, compact = true)
+                        } ?: splitStatus)
+                    } else {
+                        setOnClickPendingIntent(R.id.widget_btn_add_expense, if (uid == null) openAppIntent else addExpenseIntent)
+                        setOnClickPendingIntent(R.id.widget_btn_add_split, if (uid == null) openAppIntent else addSplitIntent)
+                    }
+                }
+                appWidgetManager.updateAppWidget(widgetId, widget)
+                return@forEach
+            }
             val options = appWidgetManager.getAppWidgetOptions(widgetId)
             val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 200)
             val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300)
@@ -203,9 +235,20 @@ class ExpenseTrackerWidgetProvider : HomeWidgetProvider() {
     }
 
     companion object {
+        fun refreshSmall(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            listOf(BunnyBalanceProvider(), BunnyBarProvider()).forEach { provider ->
+                val ids = manager.getAppWidgetIds(ComponentName(context, provider.javaClass))
+                if (ids.isNotEmpty()) provider.onUpdate(context, manager, ids)
+            }
+        }
+
         const val ACTION_REFRESH_WIDGET = "com.ayush.expenses.ACTION_REFRESH_WIDGET"
         private const val REQUEST_ADD_PERSONAL = 102
         private const val REQUEST_ADD_SPLIT = 103
         private const val REQUEST_REFRESH = 104
     }
 }
+
+class BunnyBalanceProvider : ExpenseTrackerWidgetProvider()
+class BunnyBarProvider : ExpenseTrackerWidgetProvider()
