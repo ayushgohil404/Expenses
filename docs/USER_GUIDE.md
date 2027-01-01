@@ -7,7 +7,7 @@ Welcome to **Monetra**, your fast, privacy-first app for tracking personal spend
 ## 1. Getting Started
 
 ### Step 1: Sign in
-Choose **Continue with Google** and pick your Google account. To sign up by email, select **Continue with email > Create an account**, choose a password, and enter the six-digit code within ten minutes. If you already have a Monetra email and password account, choose **Continue with email**, enter those credentials and tap **Sign in**. Your @username is for finding friends.
+Choose **Continue with Google** and pick your Google account. To sign up by email, select **Continue with email > Create an account**, choose a password, and enter the six-digit code within ten minutes. You can also choose **Verify by email link instead**, open the Firebase link, then return to Monetra and tap **I’ve verified my email**. If you already have a Monetra email and password account, choose **Continue with email**, enter those credentials and tap **Sign in**. Your @username is for finding friends.
 
 ### Step 2: Pick Your Permanent `@username`
 On your very first login, you'll land on **Choose Username**:
@@ -22,7 +22,7 @@ After claiming your `@username`:
 1. The **Startup Tour** introduces Monetra's Bunny Assistant, personal/split ledger, AI receipt scanner, and budget tools.
    Tap **Customize Bunny** (sliders) in the guide or AI Coach to pick Auto, Classic, Headset or Crown and adjust speaking speed. Auto follows the guide step. Voice, speed and appearance are saved on this device.
 2. When you first enter the Home Dashboard, an **Interactive Button Tour** highlights **every main control on screen** (`Guide & Settings`, `Personal | Split & Search`, `Spend Chart & AI Insights`, `Add Expense/Split`, `AI & Voice`, `Budget & Stats`, and the `Bottom Navigation Dock & Quick Menu`) with optional voice explanations.
-3. You can replay either walkthrough anytime from **Quick Menu (`Grid icon`) > Interactive Button Tour** or **Settings > Help & Legal**.
+3. You can replay either walkthrough anytime from **Quick Menu (`Grid icon`) > More tools > Interactive Button Tour** or **Settings > Help & Legal**.
 
 ---
 

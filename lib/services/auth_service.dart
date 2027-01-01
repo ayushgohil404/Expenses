@@ -22,6 +22,12 @@ class AuthCancelledException implements Exception {
   String toString() => 'Sign-in cancelled.';
 }
 
+class RecentLoginRequired implements Exception {
+  const RecentLoginRequired();
+  @override
+  String toString() => 'Please verify your identity again.';
+}
+
 /// Handles Google OAuth sign-in, sign-out, Firestore user profile creation,
 /// atomic `@username` reservation, onboarding state, data export, and account deletion.
 class AuthService {
@@ -57,7 +63,7 @@ class AuthService {
 
   static final RegExp _usernamePattern = RegExp(r'^[a-z0-9_]{3,20}$');
 
-  Stream<User?> get authStateChanges => _auth.authStateChanges();
+  Stream<User?> get authStateChanges => _auth.userChanges();
 
   User? get currentFirebaseUser => _auth.currentUser;
 
@@ -83,7 +89,7 @@ class AuthService {
     );
     final user = result.user;
     if (user == null) throw StateError('No account returned.');
-    await _ensureUserDocument(user);
+    if (user.emailVerified) await _ensureUserDocument(user);
   }
 
   /// Opens Google Sign-In, signs into Firebase Auth, and ensures `users/{uid}` exists.
@@ -364,6 +370,25 @@ class AuthService {
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
 
+  bool get usesGoogle => _auth.currentUser?.providerData.any(
+      (provider) => provider.providerId == 'google.com') ?? false;
+
+  Future<void> confirmIdentity(String uid, String password) async {
+    final user = _auth.currentUser;
+    if (user == null || user.uid != uid) throw const RecentLoginRequired();
+    if (usesGoogle) {
+      if (kIsWeb) {
+        await user.reauthenticateWithPopup(GoogleAuthProvider());
+      } else {
+        await user.reauthenticateWithProvider(GoogleAuthProvider());
+      }
+    } else {
+      await user.reauthenticateWithCredential(EmailAuthProvider.credential(
+        email: user.email!, password: password,
+      ));
+    }
+  }
+
   /// Deletes the user's profile locks, solo expenses, and Firebase Auth account.
   Future<void> deleteAccount(AppUser user) async {
     final firebaseUser = _auth.currentUser;
@@ -377,7 +402,7 @@ class AuthService {
         'Account deletion is unavailable on this build. Contact ayushgohil7899@gmail.com.',
       );
     }
-    final token = await firebaseUser.getIdToken();
+    final token = await firebaseUser.getIdToken(true);
     final response = await http
         .post(
           endpoint,
@@ -389,9 +414,7 @@ class AuthService {
         )
         .timeout(const Duration(seconds: 55));
     if (response.statusCode == 401) {
-      throw Exception(
-        'Sign out and sign back in, then try deleting your account again.',
-      );
+      throw const RecentLoginRequired();
     }
     if (response.statusCode != 200 || jsonDecode(response.body)['ok'] != true) {
       throw Exception(

@@ -10,7 +10,6 @@ import 'package:expenses/screens/settings/settings_screen.dart';
 import 'package:expenses/services/ai_expense_service.dart';
 import 'package:expenses/services/auth_service.dart';
 import 'package:expenses/services/rate_limit_service.dart';
-import 'package:expenses/services/service_health_service.dart';
 import 'package:expenses/services/upi_payment_service.dart';
 import 'package:expenses/services/voice_assistant_service.dart';
 import 'package:expenses/theme/app_theme.dart';
@@ -181,7 +180,7 @@ void main() {
     expect(redirects, 1);
   });
 
-  testWidgets('Desktop email dialog opens, switches to signup and closes', (tester) async {
+  testWidgets('Full-page email sign-in opens, switches to signup and closes', (tester) async {
     await _pumpApp(
       tester,
       LoginScreen(
@@ -192,13 +191,14 @@ void main() {
     );
     await tester.tap(find.text('Continue with email'));
     await tester.pumpAndSettle();
-    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('Sign in with email'), findsOneWidget);
     await tester.tap(find.text('Create an account'));
     await tester.pumpAndSettle();
     expect(find.text('Already registered? Sign in'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('Continue with email'), findsOneWidget);
     _expectNoExceptions(tester);
   });
 
@@ -615,13 +615,6 @@ void main() {
               remainingToday: 6,
             ),
           ],
-          onRunHealthChecks: () async => const [
-            ServiceProviderCheck(
-              name: 'Firebase Auth & Core',
-              status: ServiceStatusLevel.ok,
-              summary: 'Signed in (ayush@example.com)',
-            ),
-          ],
           onExportData: () async => '{}',
           onDeleteAccount: () async {},
           onReplayOnboarding: () async {},
@@ -647,11 +640,6 @@ void main() {
       await tester.tap(find.text('Daily Expense Reminder'));
       await tester.pump(const Duration(milliseconds: 200));
 
-      // Trigger health check ListTile rendering
-      await tester.ensureVisible(find.text('Run Check'));
-      await tester.tap(find.text('Run Check'));
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Firebase Auth & Core'), findsOneWidget);
       _expectNoExceptions(tester);
     }
 
@@ -676,7 +664,6 @@ void main() {
               remainingToday: 6,
             ),
           ],
-          onRunHealthChecks: () async => const [],
           onExportData: () async => '{}',
           onDeleteAccount: () async {},
           onReplayOnboarding: () async {},

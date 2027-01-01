@@ -14,7 +14,7 @@ async function checkDelivery(){
 }
 module.exports=endpoint(async(req,res)=>{
   const {action,code,password}=req.body||{};
-  // A local configuration check only. No user data, mail or database calls.
+  // One read and a non-delivering Brevo check per warm instance.
   if(action==='ready'){
     try { services(); } catch { return res.status(503).json({error:'account-service'}); }
     try { digest('ready'); } catch { return res.status(503).json({error:'verification-service'}); }

@@ -18,7 +18,6 @@ import 'package:expenses/screens/split/friend_picker_sheet.dart';
 import 'package:expenses/services/ai_expense_service.dart';
 import 'package:expenses/services/auth_service.dart';
 import 'package:expenses/services/rate_limit_service.dart';
-import 'package:expenses/services/service_health_service.dart';
 import 'package:expenses/services/upi_payment_service.dart';
 import 'package:expenses/services/voice_assistant_service.dart';
 import 'package:expenses/theme/app_theme.dart';
@@ -526,7 +525,16 @@ void main() {
     // Toggle search bar (SafeAnimatedSize) under reduced motion.
     await tester.tap(find.byTooltip('Search expenses'));
     await tester.pumpAndSettle();
-    expect(find.text('Search by title, category, or friend...'), findsOneWidget);
+    expect(find.text('Search'), findsOneWidget);
+    expect(find.byTooltip('Personal'), findsOneWidget);
+    expect(find.byTooltip('Split'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'coffee');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Hide search'));
+    await tester.pump();
+    expect(find.byTooltip('Search expenses'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // Switch to Splits tab and toggle Friend Balances accordion (SafeAnimatedSize).
@@ -1016,16 +1024,16 @@ void main() {
     _expectNoForbiddenFeeCopy();
   });
 
-  testWidgets('SettingsScreen runs live health diagnostics and meets a11y guidelines',
+  testWidgets('SettingsScreen switches themes without diagnostics and meets a11y guidelines',
       (WidgetTester tester) async {
-    var healthCalled = false;
+    final changes = <ThemeMode>[];
 
     await tester.pumpWidget(
       _wrapTestApp(
         SettingsScreen(
           currentUser: testUser,
           currentThemeMode: ThemeMode.system,
-          onThemeModeChanged: (_) {},
+          onThemeModeChanged: changes.add,
           reminderEnabled: true,
           reminderTime: const TimeOfDay(hour: 21, minute: 0),
           onReminderChanged: (_, _) async {},
@@ -1039,16 +1047,6 @@ void main() {
               remainingToday: 6,
             ),
           ],
-          onRunHealthChecks: () async {
-            healthCalled = true;
-            return const [
-              ServiceProviderCheck(
-                name: 'Gemini AI (gemini-3.5-flash-lite)',
-                status: ServiceStatusLevel.ok,
-                summary: 'Connected & responsive',
-              ),
-            ];
-          },
           onExportData: () async => '{"ok":true}',
           onDeleteAccount: () async {},
           onReplayOnboarding: () async {},
@@ -1062,34 +1060,14 @@ void main() {
 
     expect(find.text('Upgrade to Pro'), findsNothing);
 
-    await tester.scrollUntilVisible(
-      find.text('Service Provider Health'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Service Provider Health'), findsOneWidget);
-    expect(find.text('Run Check'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.text('Test Now'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Test Now'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Test Now'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(healthCalled, isTrue);
-    if (find.text('Gemini AI (gemini-3.5-flash-lite)').evaluate().isEmpty) {
-      await tester.scrollUntilVisible(
-        find.text('Gemini AI (gemini-3.5-flash-lite)'),
-        -120,
-        scrollable: find.byType(Scrollable).first,
-      );
+    expect(find.text('Service Provider Health'), findsNothing);
+    for (final mode in ['Dark','Light','System']) {
+      final option = find.text(mode);
+      await Scrollable.ensureVisible(tester.element(option), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(option);
+      await tester.pumpAndSettle();
     }
-    expect(find.text('Gemini AI (gemini-3.5-flash-lite)'), findsOneWidget);
+    expect(changes, [ThemeMode.dark, ThemeMode.light, ThemeMode.system]);
   });
 }

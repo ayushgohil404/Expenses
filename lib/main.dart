@@ -15,6 +15,8 @@ import 'firebase_options.dart';
 import 'models/app_user.dart';
 import 'models/expense.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/auth/verification_page.dart';
+import 'screens/settings/confirm_identity_page.dart';
 import 'screens/auth/username_setup_screen.dart';
 
 import 'screens/expense/add_edit_expense_screen.dart';
@@ -34,7 +36,6 @@ import 'services/expense_service.dart';
 import 'services/friend_service.dart';
 import 'services/notification_service.dart';
 import 'services/rate_limit_service.dart';
-import 'services/service_health_service.dart';
 import 'services/share_to_track_service.dart';
 import 'services/store_billing_service.dart';
 import 'services/upi_payment_service.dart';
@@ -45,6 +46,8 @@ import 'utils/money_utils.dart';
 import 'widgets/accessible_banners.dart';
 import 'widgets/monetra_kit.dart';
 import 'widgets/motion_primitives.dart';
+
+bool _redirectIncomplete = false;
 
 /// App entry point: initializes bindings, global error handlers, and Firebase.
 Future<void> main() async {
@@ -69,6 +72,24 @@ Future<void> main() async {
     debugPrint('Firebase initialization failed: $error');
   }
 
+  if (kIsWeb && initError == null) {
+    try {
+      final auth = FirebaseAuth.instance;
+      await auth.setPersistence(Persistence.LOCAL);
+      final result = await auth.getRedirectResult();
+      if (result.user == null && auth.currentUser == null) {
+        final prefs = await SharedPreferences.getInstance();
+        _redirectIncomplete = prefs.getBool('google_redirect_pending') ?? false;
+      }
+    } catch (_) {
+      _redirectIncomplete = true;
+    } finally {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove('google_redirect_pending');
+      } catch (_) {}
+    }
+  }
   runApp(ExpenseTrackerApp(firebaseInitError: initError));
 }
 
@@ -139,6 +160,8 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
 
   late final RateLimitService _rateLimitService;
   AuthService? _authService;
+  late final Stream<User?> _authChanges;
+  bool _hadUser = false;
   ExpenseService? _expenseService;
   FriendService? _friendService;
   late final CloudinaryService _cloudinaryService;
@@ -147,7 +170,6 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
   late final WidgetService _widgetService;
   UpiPaymentService? _upiPaymentService;
   StoreBillingService? _storeBillingService;
-  ServiceHealthService? _serviceHealthService;
   late final VoiceAssistantService _voiceService;
   late final ShareToTrackService _shareToTrackService;
   late final BudgetService _budgetService;
@@ -193,6 +215,7 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
       _authService =
           widget.authService ??
           AuthService(rateLimitService: _rateLimitService);
+      _authChanges = _authService!.authStateChanges;
       _expenseService = widget.expenseService ?? ExpenseService();
       _friendService =
           widget.friendService ??
@@ -209,14 +232,6 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
           widget.storeBillingService ??
           StoreBillingService(rateLimitService: _rateLimitService);
       if (paidPlansEnabled) unawaited(_storeBillingService!.init());
-      _serviceHealthService = ServiceHealthService(
-        aiExpenseService: _aiExpenseService,
-        cloudinaryService: _cloudinaryService,
-        notificationService: _notificationService,
-        widgetService: _widgetService,
-        upiPaymentService: _upiPaymentService!,
-        storeBillingService: paidPlansEnabled ? _storeBillingService : null,
-      );
       unawaited(_loadThemePreference());
       unawaited(_bootstrapIntegrations());
     }
@@ -344,9 +359,7 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
   Widget build(BuildContext context) {
     return ValueListenableBuilder<AppCurrency>(
       valueListenable: MoneyUtils.activeCurrency,
-      builder: (context, activeCurrency, _) => DarkModeWipeHost(
-        themeMode: _themeMode,
-        child: MaterialApp(
+      builder: (context, activeCurrency, _) => MaterialApp(
           key: ValueKey('app_${activeCurrency.code}'),
           navigatorKey: _navigatorKey,
           title: 'Monetra',
@@ -362,7 +375,7 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
                   onAction: () {},
                 )
               : StreamBuilder<User?>(
-                  stream: _authService!.authStateChanges,
+                  stream: _authChanges,
                   builder: (context, authSnapshot) {
                     final Widget gateChild;
                     if (authSnapshot.connectionState ==
@@ -373,30 +386,36 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
                       );
                     } else {
                       final firebaseUser = authSnapshot.data;
+                      final signedOut = _hadUser && firebaseUser == null;
+                      _hadUser = firebaseUser != null;
                       if (firebaseUser == null) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (signedOut) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
                           _navigatorKey.currentState?.popUntil(
                             (r) => r.isFirst,
                           );
                         });
+                        }
                         gateChild = LoginScreen(
                           key: const ValueKey('auth_login'),
                           voiceService: _voiceService,
                           onEmailSignIn: _authService!.signInWithEmail,
+                          redirectIncomplete: _redirectIncomplete,
                           onGoogleRedirect: kIsWeb
-                              ? () => FirebaseAuth.instance.signInWithRedirect(
-                                  GoogleAuthProvider(),
-                                )
+                              ? () async {
+                                  final prefs = await SharedPreferences.getInstance();
+                                  await prefs.setBool('google_redirect_pending', true);
+                                  await FirebaseAuth.instance.signInWithRedirect(GoogleAuthProvider());
+                                }
                               : null,
                           onGoogleSignIn: () async {
                             await _authService!.signInWithGoogle();
                           },
                         );
                       } else if (!firebaseUser.emailVerified) {
-                        gateChild = _CenteredError(
-                          message: 'Verify your email before signing in. If you registered with Google, use Continue with Google.',
-                          actionLabel: 'Sign out',
-                          onAction: () => unawaited(_handleSignOut()),
+                        gateChild = VerificationPage(
+                          user: firebaseUser,
+                          onSignOut: _handleSignOut,
                         );
                       } else {
                         gateChild = _UserProfileGate(
@@ -412,7 +431,6 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
                           rateLimitService: _rateLimitService,
                           upiPaymentService: _upiPaymentService!,
                           storeBillingService: _storeBillingService!,
-                          serviceHealthService: _serviceHealthService!,
                           voiceService: _voiceService,
                           shareToTrackService: _shareToTrackService,
                           budgetService: _budgetService,
@@ -436,7 +454,6 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
                     );
                   },
                 ),
-        ),
       ),
     );
   }
@@ -456,7 +473,6 @@ class _UserProfileGate extends StatefulWidget {
   final RateLimitService rateLimitService;
   final UpiPaymentService upiPaymentService;
   final StoreBillingService storeBillingService;
-  final ServiceHealthService serviceHealthService;
   final VoiceAssistantService voiceService;
   final ShareToTrackService shareToTrackService;
   final BudgetService budgetService;
@@ -480,7 +496,6 @@ class _UserProfileGate extends StatefulWidget {
     required this.rateLimitService,
     required this.upiPaymentService,
     required this.storeBillingService,
-    required this.serviceHealthService,
     required this.voiceService,
     required this.shareToTrackService,
     required this.budgetService,
@@ -718,7 +733,6 @@ class _UserProfileGateState extends State<_UserProfileGate> {
                   rateLimitService: widget.rateLimitService,
                   upiPaymentService: widget.upiPaymentService,
                   storeBillingService: widget.storeBillingService,
-                  serviceHealthService: widget.serviceHealthService,
                   voiceService: widget.voiceService,
                   shareToTrackService: widget.shareToTrackService,
                   budgetService: widget.budgetService,
@@ -764,7 +778,6 @@ class _AuthenticatedShell extends StatefulWidget {
   final RateLimitService rateLimitService;
   final UpiPaymentService upiPaymentService;
   final StoreBillingService storeBillingService;
-  final ServiceHealthService serviceHealthService;
   final VoiceAssistantService voiceService;
   final ShareToTrackService shareToTrackService;
   final BudgetService budgetService;
@@ -789,7 +802,6 @@ class _AuthenticatedShell extends StatefulWidget {
     required this.rateLimitService,
     required this.upiPaymentService,
     required this.storeBillingService,
-    required this.serviceHealthService,
     required this.voiceService,
     required this.shareToTrackService,
     required this.budgetService,
@@ -1222,14 +1234,27 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
             uid: widget.user.uid,
             isPro: widget.user.isProActive,
           ),
-          onRunHealthChecks: widget.serviceHealthService.runAllChecks,
           onExportData: () =>
               widget.authService.exportUserDataJson(widget.user.uid),
           onDeleteAccount: () async {
             final signOut = widget.onSignOut;
             final uid = widget.user.uid;
             final prefsProvider = widget.prefsProvider;
-            await widget.authService.deleteAccount(widget.user);
+            final account = widget.user;
+            final service = widget.authService;
+            try {
+              await service.deleteAccount(account);
+            } on RecentLoginRequired {
+              if (!mounted) return;
+              final verified = await Navigator.push<bool>(context, SmoothPageRoute<bool>(
+                builder: (_) => ConfirmIdentityPage(
+                  google: service.usesGoogle,
+                  verify: (password) => service.confirmIdentity(uid, password),
+                ),
+              ));
+              if (verified != true) throw const AuthCancelledException();
+              await service.deleteAccount(account);
+            }
             await signOut();
             try {
               final prefs = await prefsProvider();

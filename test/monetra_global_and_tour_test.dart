@@ -280,6 +280,10 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
 
+        await tester.ensureVisible(find.text('More tools'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('More tools'));
+        await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
           find.text('Interactive Button Tour'),
           180,
@@ -330,7 +334,6 @@ void main() {
                 remainingToday: 7,
               ),
             ],
-            onRunHealthChecks: () async => const [],
             onExportData: () async => '{}',
             onDeleteAccount: () async {},
             onReplayOnboarding: () async {},

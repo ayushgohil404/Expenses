@@ -50,6 +50,9 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 
 Future<void> _quick(WidgetTester tester, String title) async {
   await _tap(tester, find.byTooltip('Quick Actions Menu'));
+  if (['Weekly Wrapped', 'EMI, SIP & Tax Calculators', 'Add Recurring Bill'].contains(title)) {
+    await _tap(tester, find.text('More tools'));
+  }
   await _tap(tester, find.text(title));
 }
 
@@ -125,7 +128,6 @@ void main() {
       await _quick(tester, 'Scan Receipt Photo');
       await _quick(tester, 'Itemized Bill Split');
       await _quick(tester, 'EMI, SIP & Tax Calculators');
-      await _quick(tester, 'User Guide');
       expect(calls, [
         'settings',
         'coach',
@@ -134,7 +136,6 @@ void main() {
         'camera',
         'itemized',
         'calculators',
-        'pro',
       ]);
       await _quick(tester, 'Add Recurring Bill');
       expect(find.text('Subscription / Bill name'), findsOneWidget);

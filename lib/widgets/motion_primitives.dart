@@ -896,7 +896,7 @@ class SmoothPageRoute<T> extends PageRouteBuilder<T> {
 
   SmoothPageRoute({
     required this.builder,
-    this.slideDirection = AxisDirection.up,
+    this.slideDirection = AxisDirection.left,
     super.settings,
     super.fullscreenDialog,
     super.maintainState = true,
@@ -3084,8 +3084,7 @@ class HangingQuoteText extends StatelessWidget {
   }
 }
 
-/// Directional shared-axis switcher sliding left when `orderIndex` increases and
-/// right when `orderIndex` decreases ("Slide direction", "Ease in-out for moves").
+/// Keep the same entrance direction across all dock destinations.
 class DirectionalSlideSwitcher extends StatefulWidget {
   final int orderIndex;
   final Widget child;
@@ -3104,24 +3103,6 @@ class DirectionalSlideSwitcher extends StatefulWidget {
 }
 
 class _DirectionalSlideSwitcherState extends State<DirectionalSlideSwitcher> {
-  int _prevIndex = 0;
-  double _direction = 1.0;
-
-  @override
-  void initState() {
-    super.initState();
-    _prevIndex = widget.orderIndex;
-  }
-
-  @override
-  void didUpdateWidget(covariant DirectionalSlideSwitcher oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.orderIndex != _prevIndex) {
-      _direction = widget.orderIndex > _prevIndex ? 1.0 : -1.0;
-      _prevIndex = widget.orderIndex;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
@@ -3134,7 +3115,7 @@ class _DirectionalSlideSwitcherState extends State<DirectionalSlideSwitcher> {
       transitionBuilder: (child, animation) {
         if (disableAnimations) return child;
         final offset = Tween<Offset>(
-          begin: Offset(0.06 * _direction, 0),
+          begin: const Offset(0.075, 0),
           end: Offset.zero,
         ).animate(animation);
         return FadeTransition(

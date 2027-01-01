@@ -8,7 +8,7 @@ Use the same sign-in method you used to create your account. If you signed up wi
 
 ## My signup code hasn’t arrived
 
-Check the email address and your spam folder. Wait at least a minute before asking for another code. Only the latest code works, and it expires after ten minutes. If you see a service error, contact support with the exact error message.
+Check the email address and your spam folder. Wait at least a minute before asking for another code. Only the latest code works, and it expires after ten minutes. If code delivery is unavailable, choose Verify by email link instead. Open the verification email and return to Monetra. If you already created an account, sign in to request another link.
 
 ## I want to replay the guide
 

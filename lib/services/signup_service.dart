@@ -34,8 +34,8 @@ Future<void> signupRequest(String email, String? code, String password) async {
     401 => 'Invalid or expired code. Check it or request a new one.',
     409 => 'This email already has an account. Sign in instead.',
     422 => 'Choose a stronger password and request a new code.',
-    502 => 'The email could not be delivered. Check the address and try again in a minute.',
-    503 => 'Email signup is temporarily unavailable. Please contact support if this continues.',
+    502 => 'Code delivery is unavailable. You can verify with an email link instead.',
+    503 => 'Code verification is unavailable. Try an email link instead.',
     429 => 'Too many requests. Please wait before requesting another code.',
     _ => 'Email verification is unavailable. Try again later or continue with Google.',
   });

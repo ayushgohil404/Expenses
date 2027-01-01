@@ -1,4 +1,5 @@
 import '../../services/launch_config.dart';
+import '../../services/auth_service.dart' show AuthCancelledException;
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -7,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/app_user.dart';
 import '../../services/rate_limit_service.dart';
-import '../../services/service_health_service.dart';
 import '../../services/voice_assistant_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/money_utils.dart';
@@ -17,8 +17,7 @@ import '../../widgets/motion_primitives.dart';
 import '../../widgets/simple_markdown_view.dart';
 import '../tools/wrapped_and_calculators_sheet.dart';
 
-/// Unified Profile, Theme, Daily Reminders, AI Quotas, Service Health
-/// Diagnostics, Legal Docs, Data Export, and Account Management screen.
+/// Unified Profile, Theme, Daily Reminders, AI Quotas, Legal Docs, Data Export, and Account Management screen.
 class SettingsScreen extends StatefulWidget {
   final AppUser currentUser;
   final ThemeMode currentThemeMode;
@@ -31,7 +30,6 @@ class SettingsScreen extends StatefulWidget {
   final Future<void> Function(String displayName, String? upiId)
   onUpdateProfile;
   final Future<List<RateLimitStatus>> Function() onLoadRateLimits;
-  final Future<List<ServiceProviderCheck>> Function() onRunHealthChecks;
   final Future<String> Function() onExportData;
   final Future<void> Function() onDeleteAccount;
   final Future<void> Function() onReplayOnboarding;
@@ -53,7 +51,6 @@ class SettingsScreen extends StatefulWidget {
     required this.onReminderChanged,
     required this.onUpdateProfile,
     required this.onLoadRateLimits,
-    required this.onRunHealthChecks,
     required this.onExportData,
     required this.onDeleteAccount,
     required this.onReplayOnboarding,
@@ -75,12 +72,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late TimeOfDay _reminderTime;
 
   List<RateLimitStatus>? _rateLimits;
-  List<ServiceProviderCheck>? _healthChecks;
-  bool _checkingHealth = false;
   bool _savingProfile = false;
   bool _deletingAccount = false;
   String? _statusMessage;
   bool _statusIsError = false;
+  late ThemeMode _selectedTheme;
+
+  @override
+  void didUpdateWidget(SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.currentThemeMode != oldWidget.currentThemeMode) {
+      _selectedTheme = widget.currentThemeMode;
+    }
+  }
 
   static const Color _obsidianGround = Color(0xFF0D0E12);
   static const Color _cobaltBrand = Color(0xFF2563EB);
@@ -88,6 +92,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedTheme = widget.currentThemeMode;
     _nameController = TextEditingController(
       text: widget.currentUser.displayName,
     );
@@ -111,18 +116,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final list = await widget.onLoadRateLimits();
       if (mounted) setState(() => _rateLimits = list);
     } catch (_) {}
-  }
-
-  Future<void> _runHealthChecks() async {
-    if (_checkingHealth) return;
-    unawaited(HapticFeedback.selectionClick());
-    setState(() => _checkingHealth = true);
-    try {
-      final checks = await widget.onRunHealthChecks();
-      if (mounted) setState(() => _healthChecks = checks);
-    } finally {
-      if (mounted) setState(() => _checkingHealth = false);
-    }
   }
 
   Future<void> _saveProfile() async {
@@ -238,6 +231,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await widget.onDeleteAccount();
       if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
+    } on AuthCancelledException {
+      return;
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -247,6 +242,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             .trim();
         _statusIsError = true;
       });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_statusMessage!)));
     } finally {
       if (mounted) setState(() => _deletingAccount = false);
     }
@@ -413,40 +409,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     theme: theme,
                     tokens: tokens,
                     isDark: isDark,
-                  ),
-                ),
-                const SizedBox(height: 18),
-
-                // Service Provider Live Diagnostics
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    _sectionHeader(context, 'Service Provider Health'),
-                    TextButton.icon(
-                      onPressed: _checkingHealth ? null : _runHealthChecks,
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                      ),
-                      icon: const Icon(
-                        Icons.health_and_safety_outlined,
-                        size: 18,
-                      ),
-                      label: Text(
-                        _checkingHealth ? 'Checking...' : 'Run Check',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                StaggeredSlideFade(
-                  index: 4,
-                  child: _buildHealthSection(
-                    context: context,
-                    theme: theme,
-                    tokens: tokens,
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -840,7 +802,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     padding: const EdgeInsets.all(4),
                     child: Row(
                       children: modeOptions.map((opt) {
-                        final selected = opt.mode == widget.currentThemeMode;
+                        final selected = opt.mode == _selectedTheme;
                         return Expanded(
                           child: Semantics(
                             button: true,
@@ -851,6 +813,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               onTap: () {
                                 if (!selected) {
                                   unawaited(HapticFeedback.selectionClick());
+                                  setState(() => _selectedTheme = opt.mode);
                                   widget.onThemeModeChanged(opt.mode);
                                 }
                               },
@@ -1131,103 +1094,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   );
                 }),
               ],
-            ),
-    );
-  }
-
-  Widget _buildHealthSection({
-    required BuildContext context,
-    required ThemeData theme,
-    required MonetraColors tokens,
-  }) {
-    return Material(
-      color: tokens.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: tokens.hairline),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: _healthChecks == null
-          ? ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 8,
-              ),
-              title: Text(
-                'Tap "Run Check" to test live APIs',
-                style: TextStyle(
-                  color: tokens.textPrimary,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14.5,
-                ),
-              ),
-              subtitle: Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'Checks Firebase, AI, Play Billing, Notifications & UPI.',
-                  style: TextStyle(
-                    color: tokens.textSecondary,
-                    fontSize: 12.5,
-                    height: 1.35,
-                  ),
-                ),
-              ),
-              trailing: SpringTapScale(
-                springWhenNoCallback: true,
-                enabled: !_checkingHealth,
-                child: FilledButton.tonal(
-                  onPressed: _checkingHealth ? null : _runHealthChecks,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: tokens.cobaltTint,
-                    foregroundColor: theme.colorScheme.onPrimaryContainer,
-                    minimumSize: const Size(88, 48),
-                  ),
-                  child: const Text('Test Now'),
-                ),
-              ),
-            )
-          : Column(
-              children: List.generate(_healthChecks!.length, (i) {
-                final c = _healthChecks![i];
-                final (icon, color) = switch (c.status) {
-                  ServiceStatusLevel.ok => (
-                    Icons.check_circle_rounded,
-                    AppTheme.positiveColor(theme),
-                  ),
-                  ServiceStatusLevel.warning => (
-                    Icons.warning_amber_rounded,
-                    theme.colorScheme.tertiary,
-                  ),
-                  ServiceStatusLevel.error => (
-                    Icons.error_rounded,
-                    AppTheme.negativeColor(theme),
-                  ),
-                };
-
-                return Column(
-                  children: [
-                    if (i > 0) Divider(height: 1, color: tokens.hairline),
-                    ListTile(
-                      leading: Icon(icon, color: color),
-                      title: Text(
-                        c.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14.5,
-                        ),
-                      ),
-                      subtitle: Text(
-                        c.details != null
-                            ? '${c.summary}\n${c.details}'
-                            : c.summary,
-                      ),
-                      trailing: c.status == ServiceStatusLevel.ok
-                          ? PulseGlowDot(size: 7.0, color: color)
-                          : null,
-                    ),
-                  ],
-                );
-              }),
             ),
     );
   }

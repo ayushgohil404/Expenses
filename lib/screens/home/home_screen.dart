@@ -1081,6 +1081,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         onTap: () => Navigator.pop(ctx, 'itemized'),
                       ),
                       const SizedBox(height: 8),
+                      ExpansionTile(
+                        title: const Text('More tools'),
+                        children: [
                       _QuickSheetActionTile(
                         icon: Icons.auto_stories_rounded,
                         title: 'Weekly Wrapped',
@@ -1113,11 +1116,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         onTap: () => Navigator.pop(ctx, 'bill'),
                       ),
                       const SizedBox(height: 8),
-                      _QuickSheetActionTile(
-                        icon: Icons.menu_book_rounded,
-                        title: 'User Guide',
-                        subtitle: 'Learn about receipts, splits and voice entry',
-                        onTap: () => Navigator.pop(ctx, 'pro'),
+                        ],
                       ),
                     ],
                   ),
@@ -1176,8 +1175,6 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       case 'itemized':
         await _handleOpenItemizedSplit();
-      case 'pro':
-        _handleOpenProPlan();
     }
   }
 
@@ -2102,102 +2099,82 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildHomeModeRow(MonetraColors tokens) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          key: _tourModeRowKey,
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 270),
-                    child: MonetraPillSegment<AppMode>(
-                      value: _mode,
-                      options: const [
-                        (value: AppMode.personal, label: 'Personal'),
-                        (value: AppMode.split, label: 'Split'),
-                      ],
-                      onChanged: (next) {
-                        setState(() {
-                          _mode = next;
-                          _selectedBarIndex = null;
-                        });
-                      },
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              MonetraHeaderIconButton(
-                icon: _showSearchBar
-                    ? Icons.search_off_rounded
-                    : Icons.search_rounded,
-                tooltip: _showSearchBar ? 'Hide search' : 'Search expenses',
-                highlighted: _showSearchBar,
-                onPressed: () {
-                  setState(() {
-                    _showSearchBar = !_showSearchBar;
-                    if (!_showSearchBar) {
+    void select(AppMode next) {
+      setState(() {
+        _mode = next;
+        _selectedBarIndex = null;
+      });
+    }
+
+    Widget compactMode(AppMode value, String label, IconData icon) {
+      final selected = value == _mode;
+      return Semantics(
+        selected: selected,
+        child: IconButton(
+          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          tooltip: label,
+          icon: Icon(icon),
+          color: selected ? tokens.cobalt : tokens.textSecondary,
+          onPressed: () => select(value),
+        ),
+      );
+    }
+
+    return Padding(
+      key: _tourModeRowKey,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Row(children: [
+        if (_showSearchBar) ...[
+          compactMode(AppMode.personal, 'Personal', Icons.person_outline_rounded),
+          compactMode(AppMode.split, 'Split', Icons.group_outlined),
+          const SizedBox(width: 4),
+          Expanded(
+            child: TextField(
+              autofocus: true,
+              controller: _searchController,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Search',
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                suffixIcon: IconButton(
+                  tooltip: _searchQuery.isEmpty ? 'Hide search' : 'Clear search',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () {
+                    setState(() {
+                      if (_searchQuery.isEmpty) _showSearchBar = false;
                       _searchController.clear();
                       _searchQuery = '';
-                      _categoryFilter = null;
-                    }
-                  });
-                },
+                    });
+                  },
+                ),
               ),
-            ],
+              onChanged: (value) => setState(() => _searchQuery = value),
+            ),
           ),
-        ),
-        AnimatedSwitcher(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 240),
-          reverseDuration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 160),
-          switchInCurve: MotionSprings.easeOutExpo,
-          switchOutCurve: MotionSprings.easeInFast,
-          transitionBuilder: (child, anim) {
-            if (MediaQuery.disableAnimationsOf(context)) return child;
-            return ClipRect(
-              child: Align(
-                alignment: Alignment.centerRight,
-                widthFactor: anim.value.clamp(0.0, 1.0),
-                child: FadeTransition(opacity: anim, child: child),
+        ] else ...[
+          Expanded(child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 270),
+              child: MonetraPillSegment<AppMode>(
+                value: _mode,
+                options: const [
+                  (value: AppMode.personal, label: 'Personal'),
+                  (value: AppMode.split, label: 'Split'),
+                ],
+                onChanged: select,
               ),
-            );
-          },
-          child: _showSearchBar
-              ? Padding(
-                  key: const ValueKey('search_unrolled'),
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: 'Search by title, category, or friend...',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear_rounded),
-                              tooltip: 'Clear search',
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                            )
-                          : null,
-                    ),
-                    onChanged: (v) => setState(() => _searchQuery = v),
-                  ),
-                )
-              : const SizedBox.shrink(key: ValueKey('search_collapsed')),
-        ),
-      ],
+            ),
+          )),
+          const SizedBox(width: 8),
+          MonetraHeaderIconButton(
+            icon: Icons.search_rounded,
+            tooltip: 'Search expenses',
+            onPressed: () => setState(() => _showSearchBar = true),
+          ),
+        ],
+      ]),
     );
   }
 

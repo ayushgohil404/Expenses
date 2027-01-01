@@ -516,7 +516,6 @@ void main() {
               remainingToday: 3,
             ),
           ],
-          onRunHealthChecks: () async => const [],
           onExportData: () async => '{}',
           onDeleteAccount: () async {},
           onReplayOnboarding: () async {},

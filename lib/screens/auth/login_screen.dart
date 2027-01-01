@@ -23,11 +23,13 @@ class LoginScreen extends StatefulWidget {
   final Future<void> Function()? onGoogleRedirect;
   final Future<void> Function(String email, String password)? onEmailSignIn;
   final VoiceAssistantService? voiceService;
+  final bool redirectIncomplete;
 
   const LoginScreen({
     super.key,
     required this.onGoogleSignIn,
     this.onGoogleRedirect,
+    this.redirectIncomplete = false,
     this.onEmailSignIn,
     this.voiceService,
   });
@@ -39,7 +41,9 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   bool _useRedirect = false;
-  String? _errorMessage;
+  late String? _errorMessage = widget.redirectIncomplete
+      ? 'Google did not finish signing in. Open Monetra in Chrome or Safari, allow popups and try again.'
+      : null;
   bool _previewSplitMode = true;
   int _selectedMonthIndex = 2;
 
@@ -499,32 +503,16 @@ class _LoginScreenState extends State<LoginScreen> {
                                         ),
                                         onPressed: _isLoading
                                             ? null
-                                            : wide
-                                            ? () => showDialog<void>(
-                                                context: context,
-                                                barrierDismissible: false,
-                                                builder: (_) => Dialog(
-                                                  child: ConstrainedBox(
-                                                    constraints:
-                                                        const BoxConstraints(
-                                                          maxWidth: 460,
-                                                        ),
-                                                    child: EmailSignInSheet(
-                                                      signIn: signIn,
-                                                    ),
+                                            : () => Navigator.of(context).push(
+                                                SmoothPageRoute<void>(
+                                                  settings: const RouteSettings(
+                                                    name: '/email',
                                                   ),
+                                                  builder: (_) =>
+                                                      EmailSignInSheet(
+                                                        signIn: signIn,
+                                                      ),
                                                 ),
-                                              )
-                                            : () => showModalBottomSheet<void>(
-                                                context: context,
-                                                useSafeArea: true,
-                                                isScrollControlled: true,
-                                                isDismissible: false,
-                                                enableDrag: false,
-                                                builder: (_) =>
-                                                    EmailSignInSheet(
-                                                      signIn: signIn,
-                                                    ),
                                               ),
                                       ),
                                     ],
