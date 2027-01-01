@@ -106,6 +106,21 @@ class AuthService {
     return AppUser.fromMap(data, documentId: snapshot.id);
   }
 
+  bool get canSetGooglePassword {
+    final user = _auth.currentUser;
+    return user != null && user.emailVerified &&
+        user.providerData.any((p) => p.providerId == 'google.com');
+  }
+
+  Future<void> setGooglePassword(String uid, String email, String password) async {
+    final user = _auth.currentUser;
+    if (user == null || user.uid != uid || !canSetGooglePassword ||
+        user.email?.toLowerCase() != email.trim().toLowerCase()) {
+      throw FirebaseAuthException(code: 'requires-recent-login');
+    }
+    await user.updatePassword(password);
+  }
+
   Future<void> signInWithEmail(String email, String password) async {
     final result = await _auth.signInWithEmailAndPassword(
       email: email.trim(),

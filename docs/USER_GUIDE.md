@@ -7,7 +7,9 @@ Welcome to **Monetra**, your fast, privacy-first app for tracking personal spend
 ## 1. Getting Started
 
 ### Step 1: Sign in
-Choose **Continue with Google** or **Continue with email**. To register with a password, choose **Create an account**, enter your email and password, then choose **Send verification link**. Open the Firebase email, return to Monetra and tap **I’ve verified my email**. To recover your password, choose **Forgot password?** and request a reset link. After setting your new password, return to sign in.
+Choose **Continue with Google** or **Continue with email**. To register with a password, choose **Create an account**, enter your email and password, then choose **Send verification link**. Open the Firebase email, return to Monetra and tap **I’ve verified my email**. To recover your password, choose **Forgot password?** and request a reset link. Check your inbox and Spam folder for both types of links. After setting your new password, return to sign in.
+
+If you joined with Google, sign in with Google and choose **Account & Settings → Set a password** to use email sign-in with the same expenses and username.
 
 ### Step 2: Pick Your Permanent `@username`
 On your very first login, you'll land on **Choose Username**:

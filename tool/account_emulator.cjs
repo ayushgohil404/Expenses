@@ -56,6 +56,19 @@ async function main(){
   console.log('Firebase verification, reset link, old password rejection and single use passed');
   const {localId:uid,idToken:token}=await login('signInWithPassword',{email,password});
   assert.equal((await auth.getUser(uid)).emailVerified,true);
+  const google=address=>login('signInWithIdp',{
+    requestUri:'http://localhost',postBody:new URLSearchParams({
+      providerId:'google.com',id_token:JSON.stringify({sub:address,email:address,email_verified:true})
+    }).toString()
+  });
+  assert.equal((await google(email)).localId,uid);
+  assert.equal((await login('signInWithPassword',{email,password})).localId,uid);
+  const otherEmail='google'+run+'@gmail.com';
+  const googleFirst=await google(otherEmail);
+  await login('update',{idToken:googleFirst.idToken,password});
+  assert.equal((await login('signInWithPassword',{email:otherEmail,password})).localId,googleFirst.localId);
+  assert.equal((await google(otherEmail)).localId,googleFirst.localId);
+  console.log('Both login orders kept the same UID');
   const name='users/'+uid;
   const handle='test_'+run;
   await request(token,'/'+name,'PATCH',{fields:{uid:str(uid),email:str(email),displayName:str('Test User'),

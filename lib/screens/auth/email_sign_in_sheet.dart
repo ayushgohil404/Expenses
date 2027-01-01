@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../widgets/monetra_kit.dart';
+import '../../widgets/accessible_banners.dart';
 
 enum _Mode { signIn, signup, reset }
 
@@ -23,10 +24,12 @@ class EmailSignInSheet extends StatefulWidget {
   const EmailSignInSheet({
     super.key,
     required this.signIn,
+    this.accountEmail,
     this.register = _register,
     this.resetPassword = _resetPassword,
   });
 
+  final String? accountEmail;
   final Future<void> Function(String email, String password) signIn;
   final Future<void> Function(String email, String password) register;
   final Future<void> Function(String email) resetPassword;
@@ -36,7 +39,8 @@ class EmailSignInSheet extends StatefulWidget {
 }
 
 class _EmailSignInSheetState extends State<EmailSignInSheet> {
-  final _email = TextEditingController();
+  late final _email = TextEditingController(text: widget.accountEmail);
+  bool get _setting => widget.accountEmail != null;
   final _password = TextEditingController();
   final _passwordFocus = FocusNode();
   final _form = GlobalKey<FormState>();
@@ -58,7 +62,7 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
     super.dispose();
   }
 
-  void _switch(_Mode mode, {String? notice}) {
+  void _switch(_Mode mode) {
     FocusScope.of(context).unfocus();
     TextInput.finishAutofillContext(shouldSave: false);
     _password.clear();
@@ -68,7 +72,7 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
       _busy = false;
       _submitted = false;
       _error = null;
-      _notice = notice;
+      _notice = null;
     });
   }
 
@@ -91,10 +95,10 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
           if (e.code != 'user-not-found') rethrow;
         }
         if (mounted) {
-          _switch(
-            _Mode.signIn,
-            notice: 'If this email has a password account, check your inbox and spam folder for a reset link.',
-          );
+          setState(() {
+            _busy = false;
+            _notice = 'Reset requested. If this email is registered, check your inbox and Spam folder for a link from Firebase.';
+          });
         }
         return;
       }
@@ -105,6 +109,19 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
       }
       if (!mounted) return;
       TextInput.finishAutofillContext();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              _setting
+                  ? 'Password saved. Google and email now open the same account.'
+                  : _signup
+                  ? 'Verification link sent. Check your inbox and Spam folder.'
+                  : 'Signed in.',
+            ),
+          ),
+        );
       if (ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
     } catch (error) {
       if (!mounted) return;
@@ -115,6 +132,13 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
         if (user != null &&
             !user.emailVerified &&
             user.email?.toLowerCase() == email.toLowerCase()) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not send the verification link. Tap Send verification link to retry.',
+              ),
+            ),
+          );
           Navigator.of(context).pop();
           return;
         }
@@ -122,8 +146,9 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
       setState(() {
         _busy = false;
         _error = switch (error) {
-          FirebaseAuthException(code: 'email-already-in-use') =>
-            'An account already exists. Sign in to continue.',
+          FirebaseAuthException(code: 'requires-recent-login') =>
+            'Sign out and sign in again with Google before setting a password.',
+          FirebaseAuthException(code: 'email-already-in-use') => 'Already registered? Sign in with Google or use Forgot password to access the same account.',
           FirebaseAuthException(code: 'weak-password') =>
             'Choose a stronger password.',
           FirebaseAuthException(code: 'network-request-failed') =>
@@ -139,7 +164,9 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
           ) =>
             'Check your email and password and try again.',
           _ =>
-            _reset
+            _setting
+                ? 'Could not save your password. Try again.'
+                : _reset
                 ? 'Could not send the reset link. Please try again.'
                 : _signup
                 ? 'Could not create your account. Please try again.'
@@ -218,7 +245,9 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        _reset
+                        _setting
+                            ? 'Set a password'
+                            : _reset
                             ? 'Reset your password'
                             : _signup
                             ? 'Create your account'
@@ -228,17 +257,27 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        _reset
-                            ? 'Enter your account email to receive a password reset link.'
+                        _setting
+                            ? 'Use Google or a password to open the same Monetra account.'
+                            : _reset
+                            ? 'Enter your account email. Check your inbox and Spam folder for the reset link.'
                             : _signup
                             ? 'Monetra is free. Verify your email to finish creating your account.'
-                            : 'Use your Monetra password. If you joined with Google, continue with Google.',
+                            : 'Use your Monetra password. If you joined with Google, you can set a password in Account & Settings.',
                       ),
                       const SizedBox(height: 20),
                       TextFormField(
                         key: ValueKey('email-${_mode.name}'),
                         controller: _email,
-                        readOnly: _busy,
+                        onChanged: (_) {
+                          if (_notice != null || _error != null) {
+                            setState(() {
+                              _notice = null;
+                              _error = null;
+                            });
+                          }
+                        },
+                        readOnly: _busy || _setting,
                         decoration: _decoration('Email address'),
                         keyboardType: TextInputType.emailAddress,
                         textInputAction: _reset
@@ -272,7 +311,7 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
                           focusNode: _passwordFocus,
                           readOnly: _busy,
                           decoration: _decoration(
-                            _signup
+                            (_setting || _signup)
                                 ? 'Password (8–128 characters)'
                                 : 'Password',
                             suffix: IconButton(
@@ -301,19 +340,20 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
                           enableSuggestions: false,
                           textInputAction: TextInputAction.done,
                           autofillHints: [
-                            _signup
+                            (_setting || _signup)
                                 ? AutofillHints.newPassword
                                 : AutofillHints.password,
                           ],
                           onFieldSubmitted: (_) => _submit(),
                           validator: (v) => v == null || v.isEmpty
                               ? 'Enter your password.'
-                              : _signup && (v.length < 8 || v.length > 128)
+                              : (_setting || _signup) &&
+                                    (v.length < 8 || v.length > 128)
                               ? 'Use 8–128 characters.'
                               : null,
                         ),
                       ],
-                      if (_mode == _Mode.signIn)
+                      if (!_setting && _mode == _Mode.signIn)
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextButton(
@@ -324,19 +364,29 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
                           ),
                         ),
                       if (_error != null || _notice != null)
-                        Semantics(
-                          liveRegion: true,
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: Text(
-                              _error ?? _notice!,
-                              style: TextStyle(
-                                color: _error == null
-                                    ? Theme.of(context).colorScheme.onSurface
-                                    : Theme.of(context).colorScheme.error,
-                              ),
-                            ),
-                          ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: _error != null
+                              ? AccessibleErrorBanner(message: _error!)
+                              : Semantics(
+                                  liveRegion: true,
+                                  child: Card(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Icon(
+                                            Icons.mark_email_read_outlined,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(child: Text(_notice!)),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
                         ),
                       SizedBox(height: _mode == _Mode.signIn ? 8 : 20),
                       FilledButton(
@@ -346,31 +396,42 @@ class _EmailSignInSheetState extends State<EmailSignInSheet> {
                         onPressed: _busy ? null : _submit,
                         child: Text(
                           _busy
-                              ? 'Please wait…'
+                              ? (_setting
+                                    ? 'Saving password…'
+                                    : _reset
+                                    ? 'Requesting reset link…'
+                                    : _signup
+                                    ? 'Sending verification link…'
+                                    : 'Signing in…')
+                              : _setting
+                              ? 'Save password'
                               : _reset
-                              ? 'Send reset link'
+                              ? (_notice == null
+                                    ? 'Send reset link'
+                                    : 'Resend reset link')
                               : _signup
                               ? 'Send verification link'
                               : 'Sign in',
                         ),
                       ),
                       const SizedBox(height: 16),
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => _switch(
-                                _mode == _Mode.signIn
-                                    ? _Mode.signup
-                                    : _Mode.signIn,
-                              ),
-                        child: Text(
-                          _reset
-                              ? 'Back to sign in'
-                              : _signup
-                              ? 'Already registered? Sign in'
-                              : 'Create an account',
+                      if (!_setting)
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _switch(
+                                  _mode == _Mode.signIn
+                                      ? _Mode.signup
+                                      : _Mode.signIn,
+                                ),
+                          child: Text(
+                            _reset
+                                ? 'Back to sign in'
+                                : _signup
+                                ? 'Already registered? Sign in'
+                                : 'Create an account',
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),

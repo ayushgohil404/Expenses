@@ -22,11 +22,16 @@ class _VerificationPageState extends State<VerificationPage> {
 
   Future<void> check({bool resend = false}) async {
     if (busy) return;
-    setState(() => busy = true);
+    setState(() {
+      busy = true;
+      message = resend
+          ? 'Sending verification link…'
+          : 'Checking verification…';
+    });
     try {
       if (resend) {
         await widget.user.sendEmailVerification();
-        message = 'Link sent. Check your inbox and spam folder.';
+        message = 'Link sent. Check your inbox and Spam folder.';
       } else {
         await widget.user.reload();
         final user = FirebaseAuth.instance.currentUser;
@@ -37,7 +42,9 @@ class _VerificationPageState extends State<VerificationPage> {
         }
       }
     } catch (_) {
-      message = 'Could not verify right now. Wait a minute and try again.';
+      message = resend
+          ? 'Could not send the link. Wait a minute and try again.'
+          : 'Could not verify right now. Wait a minute and try again.';
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -63,8 +70,9 @@ class _VerificationPageState extends State<VerificationPage> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Open the verification link in the inbox for ${widget.user.email}, then return here.',
+                  'Check your inbox and Spam folder for ${widget.user.email}. Open the verification link, then return here.',
                 ),
+                if (message != null) const SizedBox(height: 12),
                 if (message != null)
                   Semantics(liveRegion: true, child: Text(message!)),
                 const SizedBox(height: 24),

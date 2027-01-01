@@ -73,6 +73,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(requests, ['user@example.invalid']);
       expect(find.textContaining('check your inbox'), findsOneWidget);
+      expect(find.textContaining('Spam folder'), findsWidgets);
+      await press(tester, 'Back to sign in');
       expect(fields, findsNWidgets(2));
       expect(
         tester.widget<TextFormField>(fields.last).controller!.text,
@@ -133,5 +135,51 @@ void main() {
     await press(tester, 'Create an account');
     expect(find.text('secret value'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Google password setup locks the email and validates the password',
+    (tester) async {
+      String? saved;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EmailSignInSheet(
+            accountEmail: 'linked@example.invalid',
+            signIn: (email, password) async {
+              expect(email, 'linked@example.invalid');
+              saved = password;
+            },
+          ),
+        ),
+      );
+      final fields = find.byType(TextField);
+      expect(tester.widget<TextField>(fields.first).readOnly, isTrue);
+      await tester.enterText(fields.last, 'short');
+      await press(tester, 'Save password');
+      expect(saved, isNull);
+      await tester.enterText(fields.last, 'password-123');
+      await press(tester, 'Save password');
+      expect(saved, 'password-123');
+    },
+  );
+
+  testWidgets('Reset failure offers a retry without claiming delivery', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EmailSignInSheet(
+          signIn: (_, _) async {},
+          resetPassword: (_) async =>
+              throw FirebaseAuthException(code: 'network-request-failed'),
+        ),
+      ),
+    );
+    await press(tester, 'Forgot password?');
+    await tester.enterText(find.byType(TextFormField), 'retry@example.invalid');
+    await press(tester, 'Send reset link');
+    expect(find.textContaining('Check your internet'), findsOneWidget);
+    expect(find.textContaining('Reset requested'), findsNothing);
+    expect(find.text('Send reset link'), findsOneWidget);
   });
 }

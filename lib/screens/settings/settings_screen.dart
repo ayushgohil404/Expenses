@@ -1,4 +1,5 @@
 import '../../services/launch_config.dart';
+import '../auth/email_sign_in_sheet.dart';
 import '../../services/auth_service.dart' show AuthCancelledException;
 import 'dart:async';
 
@@ -19,6 +20,7 @@ import '../tools/wrapped_and_calculators_sheet.dart';
 
 /// Unified Profile, Theme, Daily Reminders, AI Quotas, Legal Docs, Data Export, and Account Management screen.
 class SettingsScreen extends StatefulWidget {
+  final Future<void> Function(String, String)? onSetPassword;
   final AppUser currentUser;
   final ThemeMode currentThemeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
@@ -41,6 +43,7 @@ class SettingsScreen extends StatefulWidget {
 
   const SettingsScreen({
     super.key,
+    this.onSetPassword,
     required this.currentUser,
     required this.currentThemeMode,
     required this.onThemeModeChanged,
@@ -1274,6 +1277,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
             isFirst: true,
           ),
           Divider(height: 1, color: tokens.hairline),
+          if (widget.onSetPassword != null) ...[
+            _navRow(
+              icon: Icons.password_rounded,
+              title: 'Set a password',
+              subtitle: 'Sign in with Google or email',
+              tokens: tokens,
+              onTap: () => Navigator.push(
+                context,
+                SmoothPageRoute(
+                  builder: (_) => EmailSignInSheet(
+                    accountEmail: widget.currentUser.email,
+                    signIn: widget.onSetPassword!,
+                  ),
+                ),
+              ),
+            ),
+            Divider(height: 1, color: tokens.hairline),
+          ],
           _navRow(
             icon: Icons.logout_rounded,
             title: 'Sign Out',

@@ -1136,6 +1136,11 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
       context,
       SmoothPageRoute(
         builder: (_) => SettingsScreen(
+          onSetPassword: widget.authService.canSetGooglePassword
+              ? (email, password) => widget.authService.setGooglePassword(
+                  widget.user.uid, email, password,
+                )
+              : null,
           currentUser: widget.user,
           currentThemeMode: widget.themeMode,
           onThemeModeChanged: widget.onThemeModeChanged,
