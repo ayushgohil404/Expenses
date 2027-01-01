@@ -303,7 +303,7 @@ void main() {
       await tester.tap(find.text('Next'));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pumpAndSettle();
-      expect(find.text('Calendar splits & instant settle'), findsOneWidget);
+      expect(find.text('Calendar & shared bills'), findsOneWidget);
       await _verifyA11y(tester);
 
       // Slide 4
@@ -313,7 +313,7 @@ void main() {
       expect(find.text('Ready to track your spending?'), findsOneWidget);
       expect(find.text('Voice and receipt entry'), findsOneWidget);
       expect(find.text('Itemized Bill Split'), findsOneWidget);
-      expect(find.text('AI Coach insights'), findsOneWidget);
+      expect(find.text('Spending Insights'), findsOneWidget);
       expect(find.textContaining('0%'), findsNothing);
       expect(find.textContaining('zero-fee'), findsNothing);
       expect(find.text('Daily 9:00 PM Reminder'), findsOneWidget);
@@ -321,8 +321,7 @@ void main() {
 
       // Toggle reminder SwitchListTile inside Material cleanly (no ink-splash assertion)
       await tester.ensureVisible(find.text('Daily 9:00 PM Reminder'));
-      await tester.tap(find.text('Daily 9:00 PM Reminder'));
-      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
       await tester.tap(find.text('Daily 9:00 PM Reminder'));
       await tester.pumpAndSettle();
 

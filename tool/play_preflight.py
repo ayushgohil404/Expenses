@@ -20,9 +20,12 @@ if doc.find('application').get(ns+'debuggable') == 'true':
 permissions = {node.get(ns+'name') for node in doc.findall('uses-permission')}
 for name in ('com.android.vending.BILLING', 'android.permission.READ_SMS',
              'android.permission.READ_CONTACTS', 'android.permission.READ_MEDIA_IMAGES',
-             'android.permission.MANAGE_EXTERNAL_STORAGE'):
+             'android.permission.MANAGE_EXTERNAL_STORAGE','android.permission.FOREGROUND_SERVICE',
+             'android.permission.ACCESS_FINE_LOCATION','android.permission.SCHEDULE_EXACT_ALARM'):
     if name in permissions:
         issues.append('Unexpected free-launch permission ' + name)
+if doc.find("queries/intent/data[@"+ns+"scheme='upi']") is not None:
+    issues.append('Unexpected outbound payment query.')
 props = android/'key.properties'
 if not props.exists():
     issues.append('Configure upload signing in android/key.properties.')

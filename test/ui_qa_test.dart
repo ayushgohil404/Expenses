@@ -50,8 +50,10 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 
 Future<void> _quick(WidgetTester tester, String title) async {
   await _tap(tester, find.byTooltip('Quick Actions Menu'));
-  if (['Weekly Wrapped', 'EMI, SIP & Tax Calculators', 'Add Recurring Bill'].contains(title)) {
+  if (['Weekly Wrapped', 'Add Recurring Bill'].contains(title)) {
     await _tap(tester, find.text('More tools'));
+    expect(find.textContaining('Tax Calculators'), findsNothing);
+    expect(find.textContaining('Budget Planner'), findsNothing);
   }
   await _tap(tester, find.text(title));
 }
@@ -127,7 +129,6 @@ void main() {
       await _quick(tester, 'Quick AI & Voice Entry');
       await _quick(tester, 'Scan Receipt Photo');
       await _quick(tester, 'Itemized Bill Split');
-      await _quick(tester, 'EMI, SIP & Tax Calculators');
       expect(calls, [
         'settings',
         'coach',
@@ -135,7 +136,6 @@ void main() {
         'voice',
         'camera',
         'itemized',
-        'calculators',
       ]);
       await _quick(tester, 'Add Recurring Bill');
       expect(find.text('Subscription / Bill name'), findsOneWidget);
@@ -180,20 +180,15 @@ void main() {
   );
 
   testWidgets(
-    'Budget cap gives feedback on invalid amounts and accepts cents',
+    'Spending Stats opens the category report and weekly recap',
     (tester) async {
       await _mount(tester, const HomeScreen());
-      await _tap(tester, find.text('Budget & Stats'));
-      await _tap(tester, find.text('Set cap'));
-      await tester.enterText(find.byType(TextFormField), '0');
-      await _tap(tester, find.text('Save Cap'));
-      expect(find.text('Enter a valid amount above zero'), findsOneWidget);
-      await tester.enterText(find.byType(TextFormField), '500.75');
-      await _tap(tester, find.text('Save Cap'));
-      expect(find.text('Monthly Budget Cap'), findsNothing);
-      await _tap(tester, find.text('Budget & Stats'));
-      await _tap(tester, find.text('Set cap'));
-      expect(find.text('500.75'), findsOneWidget);
+      await _tap(tester, find.text('Spending Stats'));
+      expect(find.text('Category Report'), findsOneWidget);
+      expect(find.text('Set cap'), findsNothing);
+      expect(find.textContaining('Calculators'), findsNothing);
+      await _tap(tester, find.text('Wrapped'));
+      expect(find.byType(WeeklyWrappedSheet), findsOneWidget);
     },
   );
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/app_user.dart';
+import '../../services/device_access.dart';
 import '../../services/voice_assistant_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/monetra_kit.dart';
@@ -45,7 +46,7 @@ class _OnboardingGuideScreenState extends State<OnboardingGuideScreen> {
   final _pageController = PageController();
 
   int _pageIndex = 0;
-  bool _enableDailyReminder = true;
+  bool _enableDailyReminder = false;
   bool _isFinishing = false;
   bool _localMuted = false;
   bool _localReplayHighlight = false;
@@ -69,15 +70,15 @@ class _OnboardingGuideScreenState extends State<OnboardingGuideScreen> {
       pose: BunnyMascotPose.voiceGuide,
     ),
     _OnboardingSlideData(
-      title: 'Calendar splits & instant settle',
+      title: 'Calendar & shared bills',
       narration:
-          'Spot group bills by week and settle friend balances in one tap.',
+          'See shared bills by week and record when a friend has paid you back.',
       pose: BunnyMascotPose.calendar,
     ),
     _OnboardingSlideData(
       title: 'Ready to track your spending?',
       narration:
-          'Monetra is free. Review your spending with Bunny and choose whether to get a daily reminder.',
+          'Monetra is free. Review your spending by day and category with Bunny.',
       pose: BunnyMascotPose.proVip,
     ),
   ];
@@ -442,7 +443,7 @@ class _OnboardingGuideScreenState extends State<OnboardingGuideScreen> {
                                   ),
 
                                   // Slide 4 Daily 9:00 PM Reminder Toggle Switch
-                                  if (isLast) ...[
+                                  if (isLast && DeviceAccess.supportsReminders) ...[
                                     const SizedBox(height: 14),
                                     Material(
                                       color: tokens.canvas,
@@ -482,7 +483,7 @@ class _OnboardingGuideScreenState extends State<OnboardingGuideScreen> {
                                           ),
                                         ),
                                         subtitle: Text(
-                                          'Gentle evening nudge to log daily spends.',
+                                          'Allow notifications for a daily reminder. You can turn it off in Settings.',
                                           style: TextStyle(
                                             color: tokens.textSecondary,
                                             fontSize: 12.5,
@@ -1163,8 +1164,8 @@ class _OnboardingGuideScreenState extends State<OnboardingGuideScreen> {
       ),
       (
         icon: Icons.insights_rounded,
-        title: 'AI Coach insights',
-        detail: 'Personal category trends and monthly budget guidance',
+        title: 'Spending Insights',
+        detail: 'See your spending totals by category on this device.',
       ),
     ];
 

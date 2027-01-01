@@ -16,7 +16,7 @@ import '../../widgets/accessible_banners.dart';
 import '../../widgets/monetra_kit.dart';
 import '../../widgets/motion_primitives.dart';
 
-/// Interactive Monetra AI Financial Coach & Natural-Language Ledger Q&A screen
+/// Local spending summaries and supported ledger questions
 /// with Bunny Voice Guide narration and microphone question dictation.
 class AiCoachScreen extends StatefulWidget {
   final AppUser currentUser;
@@ -58,7 +58,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
     final report = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Report AI response?'),
+        title: const Text('Report response?'),
         scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -134,12 +134,11 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
   String? _error;
   Duration? _retryAfter;
   bool _showUpgrade = false;
-  RateLimitStatus? _quota;
 
   static const List<String> _quickQuestions = [
     'How much did I spend on food?',
     'Who owes me money right now?',
-    'Where can I save the most?',
+    'What is my top category?',
   ];
 
   VoiceAssistantService? get _voiceService =>
@@ -149,7 +148,6 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
   void initState() {
     super.initState();
     _syncVoiceListener();
-    unawaited(_refreshQuota());
   }
 
   @override
@@ -220,17 +218,6 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
         _activeSpokenId != null) {
       setState(() => _activeSpokenId = null);
     }
-  }
-
-  Future<void> _refreshQuota() async {
-    try {
-      final status = await widget.rateLimitService.peekStatus(
-        uid: widget.currentUser.uid,
-        action: RateLimitedAction.aiInsights,
-        isPro: widget.currentUser.isProActive,
-      );
-      if (mounted) setState(() => _quota = status);
-    } catch (_) {}
   }
 
   Future<void> _speakMessage(String text, {String? spokenId}) async {
@@ -357,7 +344,6 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
     } finally {
       if (mounted) {
         setState(() => _loadingInsights = false);
-        await _refreshQuota();
       }
     }
   }
@@ -427,7 +413,6 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
     } finally {
       if (mounted) {
         setState(() => _loadingAnswer = false);
-        await _refreshQuota();
       }
     }
   }
@@ -442,50 +427,13 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
     final bannerMessage = _qaHistory.isNotEmpty
         ? _qaHistory.first.answer
         : (_insights?.headline ??
-              'Ask anything about your spending or splits — Bunny can read every insight aloud.');
+              'Ask about your totals, categories or split balances. Bunny calculates them on this device.');
 
     return Scaffold(
       backgroundColor: tokens.canvas,
       appBar: AppBar(
-        title: const Text('AI Spending Coach'),
+        title: const Text('Spending Insights'),
         actions: [
-          if (_quota != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: widget.currentUser.isProActive
-                        ? tokens.positiveBg
-                        : tokens.cobaltTint,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color:
-                          (widget.currentUser.isProActive
-                                  ? tokens.positive
-                                  : tokens.cobalt)
-                              .withValues(alpha: 0.28),
-                    ),
-                  ),
-                  child: Text(
-                    '${_quota!.remainingToday}/${_quota!.dailyLimit}',
-                    style: AppTheme.tabular(
-                      TextStyle(
-                        color: widget.currentUser.isProActive
-                            ? tokens.positive
-                            : tokens.cobalt,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: MonetraHeaderIconButton(
@@ -588,7 +536,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                             const SizedBox(height: 12),
                             if (_insights == null)
                               Text(
-                                'Review your highest spending categories, recurring trends, and pending friend settlements.',
+                                'See your share of expenses, top category and outstanding split balances.',
                                 style: TextStyle(
                                   color: tokens.textSecondary,
                                   fontSize: 13.5,
@@ -903,7 +851,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                                               const SizedBox(width: 8),
                                               Flexible(
                                                 child: Text(
-                                                  'Bunny Coach',
+                                                  'Bunny Insights',
                                                   overflow:
                                                       TextOverflow.ellipsis,
                                                   style: TextStyle(
@@ -956,22 +904,6 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                         );
                       }),
 
-                      // Smart Pro Plan Promotion Row
-                      if (paidPlansEnabled &&
-                          (!widget.currentUser.isProActive ||
-                              _showUpgrade)) ...[
-                        const SizedBox(height: 6),
-                        MonetraProSpotlightRow(
-                          title: 'Unlock 50 AI Coach answers/day',
-                          subtitle: 'Upgrade to Monetra Pro for deeper insights & higher daily limits',
-                          badgeText: 'PRO',
-                          isProActive: widget.currentUser.isProActive,
-                          onTap: () {
-                            Navigator.pop(context);
-                            widget.onOpenProPlan();
-                          },
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -1003,7 +935,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                                         fontWeight: FontWeight.w500,
                                       ),
                                       decoration: InputDecoration(
-                                        labelText: 'Ask a financial question',
+                                        labelText: 'Ask about your expenses',
                                         hintText: isListening
                                             ? 'Listening to your question...'
                                             : 'e.g., How much did I spend on travel?',

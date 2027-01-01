@@ -1,42 +1,71 @@
-# Monetra · Google Play launch review
+# Monetra launch guide
 
-**Hold submission pending account classification and release setup.** This checklist applies to `free-launch`, package `com.ayush.expenses`. The Pro integration remains on `main`.
+**Release decision — hold submission.** Package `com.ayush.expenses`, branch `free-launch`. Keep the original Pro implementation on `main`. This guide covers Android and its supporting web services. The free branch excludes subscriptions, checkout, payment launches, saving recommendations, budget pacing and finance calculators. It retains factual category summaries, shared balances, receipt transcription, recurring records and optional narration.
 
-## Account type
+## 1. Resolve account eligibility
 
-Google requires an organization for apps offering financial products or services. Its definition includes money management and personalized advice. The requirement does not turn on whether an app charges for access. The current AI Coach prompt asks for saving tips tailored to the user's ledger and prioritizes repayments. The app also offers budget pacing, financial calculators and a handoff to external UPI apps with payment details. Treat this version as requiring an organization unless Google confirms otherwise. Google has not issued a decision on this app.
+Google requires organizations for apps providing financial products and services. Its definition covers management of money as well as personalized advice. Even with advice and payment initiation removed, tracking amounts and shared balances may still fall under that definition. No public exemption guarantees personal-account eligibility. [Play Console requirements](https://support.google.com/googleplay/android-developer/answer/10788890) · [Financial services](https://support.google.com/googleplay/android-developer/answer/9876821)
 
-[Play Console requirements](https://support.google.com/googleplay/android-developer/answer/10788890) · [Financial services](https://support.google.com/googleplay/android-developer/answer/9876821)
+Open Help in Play Console using your developer account. Include screenshots of the actual free build and ask the following question.
 
-### Draft for Play Console Help
+> I am Ayush Gohil, an individual developer in India. Can I publish Monetra (com.ayush.expenses) from my personal account? It records user-entered expenses, transcribes receipts shared by users, splits bills arithmetically, shows outstanding balances, records past settlements and displays historical totals. On-device answers summarize existing entries. The app does not recommend financial actions, launch payments, access bank accounts, transfer money, lend, sell investments or charge subscriptions. Does Google classify these remaining features as financial services requiring an organization? Which Financial features declaration options apply, including Other?
 
-> I am Ayush Gohil, an individual developer in India. I am evaluating Monetra (com.ayush.expenses) for my personal developer account. The free app records expenses, imports user-shared receipt images or text, calculates informal group balances and displays spending totals. Users can record a settlement manually. It does not hold funds, issue credit, execute trades or operate a bank account.
+Keep the reply with your review records. If Google requires an organization, wait for verification. A different store category, free price or disclaimer does not establish eligibility. Do not submit a misleading declaration. The enquiry has not been sent.
+
+## 2. Prepare the deployment
+
+1. Restore write access to the repository and verify the current branch with `git status -sb`. Push only `free-launch`. Keep secrets, private keys and real reviewer credentials out of Git.
+2. Review the changes on a preview deployment first. Set the Vercel production branch to `free-launch` when ready. Use the repository root and check that the web build and API deploy together. Android calls https://montera-sand.vercel.app by default. A branch preview does not change this address.
+3. Set FIREBASE_SERVICE_ACCOUNT_JSON and MONETRA_SERVER_SECRET on Vercel. Keep the counter secret consistent. Use a separate test project for non-production data. Verify the live Firebase project, authorized domains, email/password and Google providers, rules and indexes. No OTP or Brevo configuration is needed.
+4. Configure GROQ_API_KEY on the server only after checking applicable provider terms and data controls. Enable Zero Data Retention for the processing used here. Never pass server keys to Flutter, record them in release logs or embed them in the app. [Groq data controls](https://console.groq.com/docs/your-data)
+5. Leave GEMINI_PRIVATE_DATA_APPROVED unset for unpaid Gemini. In that configuration, the new client goes directly to Groq. Only after checking audience, geographic restrictions, provider contract and permitted inputs should the operator enable Gemini using GEMINI_API_KEY and GEMINI_PRIVATE_DATA_APPROVED=true. Then Gemini runs first, with Groq fallback for service failures. The flag cannot establish compliance by itself. Without an eligible provider, use manual entry and local insights. [Gemini terms](https://ai.google.dev/gemini-api/terms)
+6. Keep CLOUDINARY_CLOUD_NAME and CLOUDINARY_UPLOAD_PRESET unset for the first release unless photo access and file deletion have been verified. Optional public-link hosting is separate from extraction. A deleted app record does not itself remove an uploaded file.
+7. Verify the production [privacy policy](https://montera-sand.vercel.app/privacy/), [account deletion page](https://montera-sand.vercel.app/account-deletion/), [terms](https://montera-sand.vercel.app/terms/) and [support](https://montera-sand.vercel.app/support/) in a private browser. Confirm the privacy notice names both providers, local spending summaries and sharing reports. Confirm the deletion email button works without sign-in.
+
+## 3. Verify data safety and support
+
+- Inventory Firebase Authentication and Firestore, Vercel, AI providers, speech recognition, local notifications, widgets, optional Cloudinary hosting and any SDKs in the actual release. Check email and account IDs, display names, financial records, shared descriptions, images, audio processing, reports and technical logs. Record each purpose, optionality, encryption, retention and recipients. Check the service-provider exception against actual contracts before classifying transfers. [Data safety guidance](https://support.google.com/googleplay/android-developer/answer/10787469)
+- Verify unverified accounts cannot access private data, participants can see only intended bills and nonparticipants cannot read reports. Legacy account fields may remain from other versions. Review any previously published payment IDs before inviting real users.
+- Monitor Firestore collection groups `sharingReports` and `aiReports` for pending reports. Restrict access to authorized reviewers. Investigate the record, act on violations, document the decision and review recurring problems. These are private records under the reporter's account. No automatic email alert is configured.
+- Blocking filters participants, shared entries and totals on that device. It does not prevent server writes from another user. Verify whether cross-device enforcement is needed for your release. Test repeated harassment, report handling and removal with fictional users. [User-generated content](https://support.google.com/googleplay/android-developer/answer/9876937)
+- Test both deletion routes. Confirm verification of the requester, removal of authentication, private and public profile, exact lookups, solo records and submitted reports. Shared records remain for partners and can contain identifiers. Review retention grounds and file removal procedures, backups, service logs and applicable time limits before promising deletion. Monitor ayushgohil7899@gmail.com. [Deletion requirements](https://support.google.com/googleplay/android-developer/answer/13327111)
+
+## 4. Prepare Android signing
+
+1. Complete identity, contact and device verification requested by Play Console. Confirm package ownership and whether this package already has an upload key. Use the existing upload key when applicable. If this is a new listing, create an upload key via Android Studio and back it up privately. [Signing instructions](https://developer.android.com/studio/publish/app-signing)
+2. Configure the ignored android/key.properties with storeFile, storePassword, keyAlias and keyPassword. Use an absolute keystore path or a path relative to android/app. Keep credentials out of chat. Confirm the next version code has not been uploaded already.
+3. Run `flutter pub get`, `flutter analyze`, `flutter test`, `npm --prefix hosting ci` and `node --test hosting/server/*.test.js`. From android run `./gradlew :app:processReleaseMainManifest :app:compileReleaseKotlin :app:lintVitalRelease`. From the project root run `python3 tool/play_preflight.py`. The checker validates local inputs, not the signing identity.
+4. After resolving blockers, create the signed release with `flutter build appbundle --release`. Verify the package, signing certificate, merged permissions, target API, version and native 16 KB compatibility using the actual artifact. [Target API](https://support.google.com/googleplay/android-developer/answer/11926878) · [Page size guidance](https://developer.android.com/guide/practices/page-sizes)
+5. In Play Console, register the app signing certificate SHA-1 in Firebase for com.ayush.expenses. Refresh the Firebase configuration if needed. The upload certificate may differ from the Play distribution certificate. Verify OAuth using a Play-delivered install. [Google client authentication](https://developers.google.com/android/guides/client-auth)
+
+## 5. Prepare the listing
+
+Suggested title: **Monetra – Expense Tracker**
+
+Short description: **Record expenses, split bills and review your spending with Bunny.**
+
+Suggested listing copy:
+
+> Track personal purchases and shared bills in one place. Record who paid, divide a bill by parts, percentages or exact amounts, and review everyone’s share. Mark a settlement after paying outside Monetra.
 >
-> The current version also offers AI-generated saving suggestions based on spending, repayment priorities, daily budget guidance, EMI, SIP and tax calculators, and an option to open an external UPI app with an amount and recipient. Does this require an organization account? If I remove those features and keep only record keeping, arithmetic splits, receipt transcription and historical summaries, would the reduced version qualify for a personal account? Which Financial features declaration options should I select for that reduced version?
+> Use Bunny to explore your recorded totals, review categories and see a weekly recap. Add expenses from your home screen and choose whether to receive a daily reminder. You can also share a receipt to Monetra and review the draft before saving.
 
-Send this from Play Console Help while signed into the developer account. Keep the reply with the review records. This document does not send a request.
+Use real app screenshots with fictional accounts and amounts. Capture Personal, Split, adding a bill, receipt confirmation, Spending Insights, widgets and permissions. The layout-test images use placeholder fonts and must not be uploaded. Check icon, feature graphic, screenshots and description against the current Console fields.
 
-## If pursuing a records-only version
+Complete the ads declaration, audience, content rating, App access, financial features, Data safety, privacy policy and account-deletion URL. Use accurate answers for the deployed build. Ask Google how to classify record keeping under Other. Complete the financial declaration for closed, open and production tracks. [Financial features declaration](https://support.google.com/googleplay/android-developer/answer/13849271)
 
-These are proposed product changes, not a Google exemption or a mandatory list. Keep the existing design and mascot.
+## 6. Reviewer account
 
-- Replace AI Coach with historical totals and category comparisons. Remove advice generation and repayment recommendations from the service, suggested questions, prompts and narration. Keep extraction of user-supplied records separate.
-- Remove safe-to-spend guidance, budget targets, EMI, SIP, savings and tax planners from all routes, shortcuts, widgets and tutorials. Keep factual views of past expenses.
-- Keep Android Share to Track as inbound import with review before saving. Remove outbound payment links, recipient UPI IDs, payment requests and the UPI intent query. Keep manual marking of a past settlement.
-- Retest all entry points, including old app data. Update listing copy, screenshots, disclosures and declarations to match the actual release. If Google still requires an organization, wait for verification.
+Create and verify a dedicated email/password account. Finish username setup, accept terms, complete onboarding, and seed fictional personal and split records. Use a separate account for deletion tests. Verify repeated sign-in on a fresh install with no access to the mailbox. Enter the actual email and password only in Play Console App access. [Review access](https://support.google.com/googleplay/android-developer/answer/15748846)
 
-## Release checks
+> Choose Continue with email. Enter the supplied email and password and tap Sign in. Personal shows the sample expenses. Split shows the shared bills. Open Spending Insights to see historical totals. To try receipt import, share a fictional receipt from Android to Monetra, review the draft and save. Account & Settings contains permission controls, sharing controls, export and account deletion. No purchase is required.
 
-1. Run `flutter analyze`, `flutter test` and `node --test hosting/server/*.test.js`. From android run `./gradlew :app:processReleaseMainManifest :app:lintVitalRelease`. From the repository root run `python3 tool/play_preflight.py`. It checks local inputs only.
-2. Confirm whether this package already has an upload key. Back up the correct key and configure ignored `android/key.properties` with storeFile, storePassword, keyAlias and keyPassword. Do not commit secrets. Confirm the version code is unused. Register the Play app-signing certificate SHA-1 for Google sign-in in Firebase and test an installation delivered by Play. [Signing](https://developer.android.com/studio/publish/app-signing) · [Certificate fingerprints](https://developers.google.com/android/guides/client-auth)
-3. Check which provider contract applies before processing real receipts, names or ledger data. Google prohibits personal, confidential and sensitive data on unpaid Gemini services. Use suitable terms and data controls for both providers or disable cloud processing of these inputs. A consent dialog alone does not change provider terms. [Gemini terms](https://ai.google.dev/gemini-api/terms)
-4. Deploy the matching website and API together. Verify the production privacy page names both providers and explains reports. Test a redacted AI report with a disposable identity. Review pending Firestore collection group `aiReports` regularly, restrict administration to authorized staff, investigate reports and improve filtering. Verify account deletion removes the test report. [Google Play AI policy](https://support.google.com/googleplay/android-developer/answer/13985936)
-5. Check [privacy](https://montera-sand.vercel.app/privacy/), [deletion](https://montera-sand.vercel.app/account-deletion/) and [support](https://montera-sand.vercel.app/support/) without login. Test in-app deletion on a disposable account and document how hosted receipt files, shared bills, backups and logs are handled. Verify that deletion requests for associated files can be fulfilled. [Deletion policy](https://support.google.com/googleplay/android-developer/answer/13327111)
-6. Complete App content including financial features, Data safety, age audience, content rating, ads and App access. The current coach is relevant to Financial advice. Ask about Other for tracking and about the UPI handoff. Do not declare no financial features solely because the app is free. Review account identifiers, email, user names, financial information, shared receipt images, audio transcription, optional receipt storage, reports, analytics and every SDK against actual collection and sharing. [Financial declaration](https://support.google.com/googleplay/android-developer/answer/13849271) · [Data safety](https://support.google.com/googleplay/android-developer/answer/10787469)
-7. Complete any identity and device checks in Play Console. For personal accounts created after 13 November 2023, at least 12 testers must stay opted in continuously for 14 days before applying for production access. Collect actual feedback and record fixes. [Testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465)
+## 7. Device testing and release
 
-## Reviewer access
-
-Prepare a dedicated verified email/password account with fictional entries and split partners. Finish onboarding. Test a clean install without inbox access. Enter credentials only in Play Console App access. Do not use the owner account or a Firebase UID. [App access instructions](https://support.google.com/googleplay/android-developer/answer/15748846)
-
-> Choose Continue with email. Enter the supplied email and password, then tap Sign in. Open Personal to see sample expenses or Split to inspect group balances. To try receipt import, share a sample receipt from Android to Monetra, review the draft and confirm. Open Account & Settings for the user guide, export and deletion controls. No purchase is needed.
+- Test clean install, Google and password access to the same UID, verification and password reset in Inbox or Spam. Check offline recovery and returning sessions.
+- Deny microphone and notification access, retry, grant in system settings, revoke and return. Verify reminders stay off after denial. Test a reboot and time-zone change. Ensure typing, expense entry and narration still work without microphone access.
+- Test a solo bill, a three-person split, an edit, a settlement, search, a weekly recap, voice input and large text. Confirm totals exclude settlement entries. Test dates across a month boundary.
+- Try a fictional text receipt, an image up to 3 MB, a larger unsupported file, cancellation and manual entry. Check cloud opt-in, limits and provider downtime. Confirm only one expense is created.
+- Check reporting and blocking, unblocking, sign-out, widget clearing, switching accounts, export and deletion. Repeat on a low-width phone and a current Android device. Inspect TalkBack, dark mode, crashes and Play’s pre-launch report.
+- Personal accounts created after 13 November 2023 must have at least 12 testers continuously opted into a closed test for at least 14 days before applying for production access. Collect real feedback and document changes. Approval is a separate step. [Testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465)
+- After approval, monitor Android vitals, provider failures, reports and deletion requests. Pause distribution for privacy leaks or data loss. Keep a signed, known-good release and a rollback plan.

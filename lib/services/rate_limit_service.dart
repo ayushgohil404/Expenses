@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum RateLimitedAction {
   aiTextParse('AI Quick Entry', 'AI sentence parses'),
   aiBillScan('AI Bill Scanner', 'AI receipt scans'),
-  aiInsights('AI Coach & Splits', 'AI insights & itemized splits'),
+  aiInsights('Itemized splits', 'itemized scans'),
   receiptUpload('Receipt Vault', 'receipt image uploads'),
   friendEmailLookup('Friend Search', 'email & handle lookups'),
   upiOrderCreate('UPI Checkout', 'payment order creations'),

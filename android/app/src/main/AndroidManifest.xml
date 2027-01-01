@@ -1,4 +1,9 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Dictation is optional. Typing works without a microphone. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <!-- WorkManager is transitive. Monetra runs no foreground workers. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -154,16 +159,5 @@
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>
         </intent>
-        <!-- Required for NPCI UPI Deep Link & popular Indian UPI apps on Android 11+ -->
-        <intent>
-            <action android:name="android.intent.action.VIEW"/>
-            <data android:scheme="upi"/>
-        </intent>
-        <package android:name="com.google.android.apps.nbu.paisa.user"/>
-        <package android:name="com.phonepe.app"/>
-        <package android:name="net.one97.paytm"/>
-        <package android:name="in.org.npci.upiapp"/>
-        <package android:name="in.amazon.mShop.android.shopping"/>
-        <package android:name="com.dreamplug.androidapp"/>
     </queries>
 </manifest>

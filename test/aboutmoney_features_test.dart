@@ -6,11 +6,9 @@ import 'package:expenses/models/expense.dart';
 import 'package:expenses/models/expense_draft.dart';
 import 'package:expenses/screens/tools/shared_receipt_auto_sheet.dart';
 import 'package:expenses/screens/tools/wrapped_and_calculators_sheet.dart';
-import 'package:expenses/services/budget_service.dart';
 import 'package:expenses/services/share_to_track_service.dart';
 import 'package:expenses/services/voice_assistant_service.dart';
 import 'package:expenses/theme/app_theme.dart';
-import 'package:expenses/widgets/monetra_kit.dart';
 import 'package:expenses/widgets/motion_primitives.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,7 +35,7 @@ Widget _wrapTest(
 
 void main() {
   testWidgets(
-    'WeeklyWrappedSheet & FinanceCalculatorsSheet render and compute',
+    'Weekly Wrapped summarizes logged activity without financial advice',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -63,18 +61,6 @@ void main() {
               splitCount: 2,
               netSplitDeltaPaise: 42000,
             ),
-            pacing: const BudgetPacingSnapshot(
-              monthlyLimitPaise: 2000000,
-              spentThisMonthPaise: 600000,
-              remainingThisMonthPaise: 1400000,
-              safeDailyAllowancePaise: 100000,
-              idealDailyRatePaise: 66666,
-              actualDailyRatePaise: 40000,
-              remainingDaysInMonth: 14,
-              progressFraction: 0.30,
-              isOverPace: false,
-              projectedMonthTotalPaise: 1200000,
-            ),
           ),
         ),
       );
@@ -89,17 +75,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('2 / 3'), findsOneWidget);
 
-      await tester.pumpWidget(
-        _wrapTest(
-          FinanceCalculatorsSheet(isProUser: false, onOpenProPlan: () {}),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Estimated Monthly EMI'), findsOneWidget);
-
-      await tester.tap(find.text('Tax Regime'));
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.textContaining('Regime Recommended'), findsOneWidget);
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('3 / 3'), findsOneWidget);
+      expect(find.text('Shared activity'), findsOneWidget);
+      expect(find.text('2 shared entries'), findsOneWidget);
+      expect(find.textContaining('Safe-to-Spend'), findsNothing);
+      expect(voice.lastSpokenText.value, contains('2 shared entries'));
       expect(tester.takeException(), isNull);
     },
   );
@@ -165,15 +149,13 @@ void main() {
   );
 
   testWidgets(
-    'MonetraDailyPacingCard, HoldToDeleteButton, AvatarFanStack & MonetraProgressButton work cleanly',
+    'HoldToDeleteButton, AvatarFanStack & MonetraProgressButton work cleanly',
     (tester) async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      var editTapped = false;
-      var wrappedTapped = false;
       var deleteConfirmed = false;
       var progressTapped = false;
 
@@ -182,16 +164,6 @@ void main() {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              MonetraDailyPacingCard(
-                pacing: BudgetService().computePacing(
-                  expenses: const [],
-                  currentUid: 'u1',
-                  config: const BudgetConfig(monthlyLimitPaise: 1500000),
-                ),
-                onEditBudget: () => editTapped = true,
-                onOpenWrapped: () => wrappedTapped = true,
-              ),
-              const SizedBox(height: 12),
               const AvatarFanStack(labels: ['Ayush', 'Rahul', 'Priya']),
               const SizedBox(height: 12),
               MonetraProgressButton(
@@ -209,15 +181,10 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Safe to spend today'), findsOneWidget);
-      await tester.tap(find.text('Wrapped'));
-      await tester.tap(find.text('Set cap'));
       await tester.tap(find.text('Save Entry'));
       await tester.tap(find.byType(AvatarFanStack));
       await tester.pump(const Duration(milliseconds: 250));
 
-      expect(wrappedTapped, isTrue);
-      expect(editTapped, isTrue);
       expect(progressTapped, isTrue);
 
       final gesture = await tester.startGesture(

@@ -69,9 +69,13 @@ test('app quota rejection stops both providers before any upstream call',async t
   }));
   t.mock.method(common,'reserve',async()=>{reservations++;return false;});
   const upstream=t.mock.method(global,'fetch',async()=>Response.json(gemini));
+  const approved=process.env.GEMINI_PRIVATE_DATA_APPROVED;
+  process.env.GEMINI_PRIVATE_DATA_APPROVED='true';
   const old=process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY='test';
   t.after(()=>{
+    if(approved===undefined) delete process.env.GEMINI_PRIVATE_DATA_APPROVED;
+    else process.env.GEMINI_PRIVATE_DATA_APPROVED=approved;
     if(old===undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY=old;
     delete require.cache[require.resolve('../api/ai')];

@@ -25,6 +25,7 @@ import 'screens/expense/itemized_bill_sheet.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/onboarding/onboarding_guide_screen.dart';
 import 'screens/settings/settings_screen.dart';
+import 'screens/settings/sharing_controls.dart';
 import 'screens/split/friend_picker_sheet.dart';
 import 'screens/tools/shared_receipt_auto_sheet.dart';
 import 'screens/tools/wrapped_and_calculators_sheet.dart';
@@ -37,7 +38,6 @@ import 'services/friend_service.dart';
 import 'services/notification_service.dart';
 import 'services/rate_limit_service.dart';
 import 'services/share_to_track_service.dart';
-import 'services/upi_payment_service.dart';
 import 'services/voice_assistant_service.dart';
 import 'services/widget_service.dart';
 import 'theme/app_theme.dart';
@@ -82,7 +82,9 @@ Future<void> main() async {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool('google_redirect_pending') == true) {
         await prefs.remove('google_redirect_pending');
-        final result = await auth.getRedirectResult().timeout(const Duration(seconds: 15));
+        final result = await auth.getRedirectResult().timeout(
+          const Duration(seconds: 15),
+        );
         _redirectIncomplete = result.user == null && auth.currentUser == null;
       }
     } catch (_) {
@@ -103,7 +105,6 @@ class ExpenseTrackerApp extends StatefulWidget {
   final NotificationService? notificationService;
   final WidgetService? widgetService;
   final RateLimitService? rateLimitService;
-  final UpiPaymentService? upiPaymentService;
   final VoiceAssistantService? voiceService;
   final ShareToTrackService? shareToTrackService;
   final BudgetService? budgetService;
@@ -120,7 +121,6 @@ class ExpenseTrackerApp extends StatefulWidget {
     this.notificationService,
     this.widgetService,
     this.rateLimitService,
-    this.upiPaymentService,
     this.voiceService,
     this.shareToTrackService,
     this.budgetService,
@@ -157,7 +157,6 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
   late final AiExpenseService _aiExpenseService;
   late final NotificationService _notificationService;
   late final WidgetService _widgetService;
-  UpiPaymentService? _upiPaymentService;
   late final VoiceAssistantService _voiceService;
   late final ShareToTrackService _shareToTrackService;
   late final BudgetService _budgetService;
@@ -208,11 +207,6 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
       _friendService =
           widget.friendService ??
           FriendService(rateLimitService: _rateLimitService);
-      _upiPaymentService =
-          widget.upiPaymentService ??
-          UpiPaymentService(
-            rateLimitService: _rateLimitService,
-          );
       unawaited(_loadThemePreference());
       unawaited(_bootstrapIntegrations());
     }
@@ -340,108 +334,113 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
     return ValueListenableBuilder<AppCurrency>(
       valueListenable: MoneyUtils.activeCurrency,
       builder: (context, activeCurrency, _) => MaterialApp(
-          key: ValueKey('app_${activeCurrency.code}'),
-          navigatorKey: _navigatorKey,
-          title: 'Monetra',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.light(),
-          darkTheme: AppTheme.dark(),
-          themeMode: _themeMode,
-          home: widget.firebaseInitError != null
-              ? _CenteredError(
-                  message:
-                      'App startup configuration error:\n${widget.firebaseInitError}',
-                  actionLabel: 'Close',
-                  onAction: () {},
-                )
-              : StreamBuilder<User?>(
-                  stream: _authChanges,
-                  builder: (context, authSnapshot) {
-                    final Widget gateChild;
-                    if (authSnapshot.hasError) {
-                      gateChild = _CenteredError(
-                        message: 'Could not restore your account. Check your connection and sign in again.',
-                        actionLabel: 'Sign out',
-                        onAction: () => unawaited(_handleSignOut()),
+        key: ValueKey('app_${activeCurrency.code}'),
+        navigatorKey: _navigatorKey,
+        title: 'Monetra',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        themeMode: _themeMode,
+        home: widget.firebaseInitError != null
+            ? _CenteredError(
+                message:
+                    'App startup configuration error:\n${widget.firebaseInitError}',
+                actionLabel: 'Close',
+                onAction: () {},
+              )
+            : StreamBuilder<User?>(
+                stream: _authChanges,
+                builder: (context, authSnapshot) {
+                  final Widget gateChild;
+                  if (authSnapshot.hasError) {
+                    gateChild = _CenteredError(
+                      message: 'Could not restore your account. Check your connection and sign in again.',
+                      actionLabel: 'Sign out',
+                      onAction: () => unawaited(_handleSignOut()),
+                    );
+                  } else if (authSnapshot.connectionState ==
+                      ConnectionState.waiting) {
+                    gateChild = const _CenteredLoader(
+                      key: ValueKey('auth_waiting'),
+                      message: 'Starting up...',
+                    );
+                  } else {
+                    final firebaseUser = authSnapshot.data;
+                    final signedOut = _hadUser && firebaseUser == null;
+                    _hadUser = firebaseUser != null;
+                    if (firebaseUser == null) {
+                      if (signedOut) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          _navigatorKey.currentState?.popUntil(
+                            (r) => r.isFirst,
+                          );
+                        });
+                      }
+                      gateChild = LoginScreen(
+                        key: const ValueKey('auth_login'),
+                        voiceService: _voiceService,
+                        onEmailSignIn: _authService!.signInWithEmail,
+                        redirectIncomplete: _redirectIncomplete,
+                        onGoogleRedirect: kIsWeb
+                            ? () async {
+                                final prefs =
+                                    await SharedPreferences.getInstance();
+                                await prefs.setBool(
+                                  'google_redirect_pending',
+                                  true,
+                                );
+                                try {
+                                  await _authService!.redirectToGoogle();
+                                } catch (_) {
+                                  await prefs.remove('google_redirect_pending');
+                                  rethrow;
+                                }
+                              }
+                            : null,
+                        onGoogleSignIn: () async {
+                          await _authService!.signInWithGoogle();
+                        },
                       );
-                    } else if (authSnapshot.connectionState ==
-                        ConnectionState.waiting) {
-                      gateChild = const _CenteredLoader(
-                        key: ValueKey('auth_waiting'),
-                        message: 'Starting up...',
+                    } else if (!firebaseUser.emailVerified) {
+                      gateChild = VerificationPage(
+                        user: firebaseUser,
+                        onSignOut: _handleSignOut,
                       );
                     } else {
-                      final firebaseUser = authSnapshot.data;
-                      final signedOut = _hadUser && firebaseUser == null;
-                      _hadUser = firebaseUser != null;
-                      if (firebaseUser == null) {
-                        if (signedOut) {
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            _navigatorKey.currentState?.popUntil((r) => r.isFirst);
-                          });
-                        }
-                        gateChild = LoginScreen(
-                          key: const ValueKey('auth_login'),
-                          voiceService: _voiceService,
-                          onEmailSignIn: _authService!.signInWithEmail,
-                          redirectIncomplete: _redirectIncomplete,
-                          onGoogleRedirect: kIsWeb
-                              ? () async {
-                                  final prefs = await SharedPreferences.getInstance();
-                                  await prefs.setBool('google_redirect_pending', true);
-                                  try {
-                                    await _authService!.redirectToGoogle();
-                                  } catch (_) {
-                                    await prefs.remove('google_redirect_pending');
-                                    rethrow;
-                                  }
-                                }
-                              : null,
-                          onGoogleSignIn: () async {
-                            await _authService!.signInWithGoogle();
-                          },
-                        );
-                      } else if (!firebaseUser.emailVerified) {
-                        gateChild = VerificationPage(
-                          user: firebaseUser,
-                          onSignOut: _handleSignOut,
-                        );
-                      } else {
-                        gateChild = _UserProfileGate(
-                          key: ValueKey('auth_profile_${firebaseUser.uid}'),
-                          uid: firebaseUser.uid,
-                          authService: _authService!,
-                          expenseService: _expenseService!,
-                          friendService: _friendService!,
-                          cloudinaryService: _cloudinaryService,
-                          aiExpenseService: _aiExpenseService,
-                          notificationService: _notificationService,
-                          widgetService: _widgetService,
-                          rateLimitService: _rateLimitService,
-                          upiPaymentService: _upiPaymentService!,
-                          voiceService: _voiceService,
-                          shareToTrackService: _shareToTrackService,
-                          budgetService: _budgetService,
-                          prefsProvider: _prefsProvider,
-                          themeMode: _themeMode,
-                          onThemeModeChanged: _updateThemeMode,
-                          onCurrencyChanged: _updateCurrency,
-                          pendingAction: _pendingAction,
-                          onSignOut: _handleSignOut,
-                        );
-                      }
+                      gateChild = _UserProfileGate(
+                        key: ValueKey('auth_profile_${firebaseUser.uid}'),
+                        uid: firebaseUser.uid,
+                        authService: _authService!,
+                        expenseService: _expenseService!,
+                        friendService: _friendService!,
+                        cloudinaryService: _cloudinaryService,
+                        aiExpenseService: _aiExpenseService,
+                        notificationService: _notificationService,
+                        widgetService: _widgetService,
+                        rateLimitService: _rateLimitService,
+                        voiceService: _voiceService,
+                        shareToTrackService: _shareToTrackService,
+                        budgetService: _budgetService,
+                        prefsProvider: _prefsProvider,
+                        themeMode: _themeMode,
+                        onThemeModeChanged: _updateThemeMode,
+                        onCurrencyChanged: _updateCurrency,
+                        pendingAction: _pendingAction,
+                        onSignOut: _handleSignOut,
+                      );
                     }
+                  }
 
-                    return AnimatedSwitcher(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 320),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      child: gateChild,
-                    );
-                  },
-                ),
+                  return AnimatedSwitcher(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 320),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    child: gateChild,
+                  );
+                },
+              ),
       ),
     );
   }
@@ -459,7 +458,6 @@ class _UserProfileGate extends StatefulWidget {
   final NotificationService notificationService;
   final WidgetService widgetService;
   final RateLimitService rateLimitService;
-  final UpiPaymentService upiPaymentService;
   final VoiceAssistantService voiceService;
   final ShareToTrackService shareToTrackService;
   final BudgetService budgetService;
@@ -481,7 +479,6 @@ class _UserProfileGate extends StatefulWidget {
     required this.notificationService,
     required this.widgetService,
     required this.rateLimitService,
-    required this.upiPaymentService,
     required this.voiceService,
     required this.shareToTrackService,
     required this.budgetService,
@@ -545,17 +542,24 @@ class _UserProfileGateState extends State<_UserProfileGate> {
     if (enableDailyReminder) {
       try {
         await widget.notificationService.ready;
-        if (widget.notificationService.isInitialized) {
-          final granted = await widget.notificationService.requestPermissions();
-          if (granted) {
-            await widget.notificationService.scheduleDailyReminder(
-              hour: 21,
-              minute: 0,
-            );
-          }
+        if (!widget.notificationService.isInitialized ||
+            !await widget.notificationService.requestPermissions()) {
+          throw StateError('Notifications unavailable');
         }
-      } catch (e) {
-        debugPrint('Onboarding reminder opt-in skipped: $e');
+        await widget.notificationService.scheduleDailyReminder(
+          hour: 21,
+          minute: 0,
+        );
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Reminder off. Check notification access in Account & Settings.',
+              ),
+            ),
+          );
+        }
       }
     }
 
@@ -611,7 +615,12 @@ class _UserProfileGateState extends State<_UserProfileGate> {
                 key: ValueKey('username_setup_${appUser.uid}'),
                 user: appUser,
                 voiceService: widget.voiceService,
-                onClaimUsername: (username) {
+                onClaimUsername: (username) async {
+                  if (!await confirmSharingTerms(context)) {
+                    throw Exception('Accept the terms to publish your handle.');
+                  }
+                  final prefs = await widget.prefsProvider();
+                  await prefs.setBool('sharing_v1_${appUser.uid}', true);
                   return widget.authService.claimUsername(
                     uid: appUser.uid,
                     rawUsername: username,
@@ -652,7 +661,6 @@ class _UserProfileGateState extends State<_UserProfileGate> {
                   notificationService: widget.notificationService,
                   widgetService: widget.widgetService,
                   rateLimitService: widget.rateLimitService,
-                  upiPaymentService: widget.upiPaymentService,
                   voiceService: widget.voiceService,
                   shareToTrackService: widget.shareToTrackService,
                   budgetService: widget.budgetService,
@@ -696,7 +704,6 @@ class _AuthenticatedShell extends StatefulWidget {
   final NotificationService notificationService;
   final WidgetService widgetService;
   final RateLimitService rateLimitService;
-  final UpiPaymentService upiPaymentService;
   final VoiceAssistantService voiceService;
   final ShareToTrackService shareToTrackService;
   final BudgetService budgetService;
@@ -719,7 +726,6 @@ class _AuthenticatedShell extends StatefulWidget {
     required this.notificationService,
     required this.widgetService,
     required this.rateLimitService,
-    required this.upiPaymentService,
     required this.voiceService,
     required this.shareToTrackService,
     required this.budgetService,
@@ -740,6 +746,102 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
   late Stream<List<Expense>> _expensesStream;
   late Stream<List<AppUser>> _friendsStream;
 
+  Set<String>? _blocked;
+  bool _blockLoadFailed = false;
+  List<AppUser> _allPeople = const [];
+  List<Expense> _allBills = const [];
+
+  Future<void> _loadBlocks() async {
+    final uid = widget.user.uid;
+    try {
+      final prefs = await widget.prefsProvider();
+      final ids = (prefs.getStringList('blocked_$uid') ?? []).toSet();
+      if (mounted && widget.user.uid == uid) {
+        setState(() {
+          _blocked = ids;
+          _blockLoadFailed = false;
+        });
+      }
+    } catch (_) {
+      if (mounted && widget.user.uid == uid) {
+        setState(() => _blockLoadFailed = true);
+      }
+    }
+  }
+
+  Future<bool> _confirmExtraction() async {
+    if (!mounted) return false;
+    final uid = widget.user.uid;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Use cloud extraction?'),
+        content: const Text(
+          'Monetra sends this note or selected receipt, including visible payment details, through Vercel to Groq or Google Gemini. Remove private details first. You can enter expenses manually instead.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    return mounted && widget.user.uid == uid && accepted == true;
+  }
+
+  Future<void> _requireTerms() async {
+    final prefs = await widget.prefsProvider();
+    final key = 'sharing_v1_${widget.user.uid}';
+    if (prefs.getBool(key) == true) return;
+    if (!mounted || !await confirmSharingTerms(context)) {
+      throw Exception('Accept the terms to share records.');
+    }
+    await prefs.setBool(key, true);
+  }
+
+  Future<void> _saveExpense(Expense e) async {
+    if (e.isSplit) {
+      if (_blocked == null || e.participantIds.any(_blocked!.contains)) {
+        throw Exception('Check your blocked partners in Sharing controls.');
+      }
+      await _requireTerms();
+    }
+    if (mounted) {
+      await widget.expenseService.saveExpense(e, callerUid: widget.user.uid);
+    }
+  }
+
+  void _openSharing() {
+    final uid = widget.user.uid;
+    Navigator.push(
+      context,
+      SmoothPageRoute(
+        builder: (_) => SharingControls(
+          uid: uid,
+          people: _allPeople,
+          bills: _allBills,
+          blocked: _blocked ?? {},
+          save: (next) async {
+            final prefs = await widget.prefsProvider();
+            if (!await prefs.setStringList('blocked_$uid', next.toList())) {
+              throw StateError('Storage unavailable');
+            }
+            if (mounted && uid == widget.user.uid) {
+              setState(() => _blocked = next);
+            }
+          },
+          report: widget.aiExpenseService.reportSharedContent,
+        ),
+      ),
+    );
+  }
+
   List<AppUser> _latestFriends = const [];
   List<Expense> _latestExpenses = const [];
   bool _friendsInitialLoaded = false;
@@ -757,6 +859,7 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
   void initState() {
     super.initState();
 
+    unawaited(_loadBlocks());
     _expensesStream = widget.expenseService.watchExpensesForUser(
       widget.user.uid,
     );
@@ -796,6 +899,8 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
     }
 
     if (oldWidget.user.uid != widget.user.uid) {
+      _blocked = null;
+      unawaited(_loadBlocks());
       _latestFriends = const [];
       _latestExpenses = const [];
       _friendsInitialLoaded = false;
@@ -864,8 +969,7 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
           currentUser: widget.user,
           friends: const [],
         ),
-        onSaveExpense: (e) =>
-            widget.expenseService.saveExpense(e, callerUid: widget.user.uid),
+        onSaveExpense: _saveExpense,
         generateExpenseId: widget.expenseService.generateExpenseId,
         onOpenProPlan: () => unawaited(_openProPlan()),
         onOpenEditor: (draft) {
@@ -893,14 +997,14 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
           availableFriends: _latestFriends,
           aiDraft: draft,
           onPickFriend: _pickFriend,
-          onAttachReceiptWithSource: (source) =>
-              widget.cloudinaryService.pickAndUploadReceipt(
-                source: source,
-                callerUid: widget.user.uid,
-                isPro: widget.user.isProActive,
-              ),
-          onSaveExpense: (e) =>
-              widget.expenseService.saveExpense(e, callerUid: widget.user.uid),
+          onAttachReceiptWithSource: widget.cloudinaryService.isConfigured
+              ? (source) => widget.cloudinaryService.pickAndUploadReceipt(
+                  source: source,
+                  callerUid: widget.user.uid,
+                  isPro: widget.user.isProActive,
+                )
+              : null,
+          onSaveExpense: _saveExpense,
           onDeleteExpense: widget.expenseService.deleteExpense,
           generateExpenseId: widget.expenseService.generateExpenseId,
         ),
@@ -965,21 +1069,20 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
             availableFriends: _latestFriends,
             initialIsSplit: action == WidgetLaunchAction.addSplit,
             onPickFriend: _pickFriend,
-            onAttachReceipt: () =>
-                widget.cloudinaryService.pickAndUploadReceipt(
-                  callerUid: widget.user.uid,
-                  isPro: widget.user.isProActive,
-                ),
-            onAttachReceiptWithSource: (source) =>
-                widget.cloudinaryService.pickAndUploadReceipt(
-                  source: source,
-                  callerUid: widget.user.uid,
-                  isPro: widget.user.isProActive,
-                ),
-            onSaveExpense: (e) => widget.expenseService.saveExpense(
-              e,
-              callerUid: widget.user.uid,
-            ),
+            onAttachReceipt: widget.cloudinaryService.isConfigured
+                ? () => widget.cloudinaryService.pickAndUploadReceipt(
+                    callerUid: widget.user.uid,
+                    isPro: widget.user.isProActive,
+                  )
+                : null,
+            onAttachReceiptWithSource: widget.cloudinaryService.isConfigured
+                ? (source) => widget.cloudinaryService.pickAndUploadReceipt(
+                    source: source,
+                    callerUid: widget.user.uid,
+                    isPro: widget.user.isProActive,
+                  )
+                : null,
+            onSaveExpense: _saveExpense,
             onDeleteExpense: widget.expenseService.deleteExpense,
             generateExpenseId: widget.expenseService.generateExpenseId,
           ),
@@ -1012,12 +1115,14 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
       currentUser: widget.user,
       friends: _latestFriends,
       alreadySelected: alreadySelected,
-      onFindByEmail: (query) =>
-          widget.friendService.findUserByExactEmailOrHandle(
-            query,
-            callerUid: widget.user.uid,
-            isPro: widget.user.isProActive,
-          ),
+      onFindByEmail: (query) async {
+        final person = await widget.friendService.findUserByExactEmailOrHandle(
+          query,
+          callerUid: widget.user.uid,
+          isPro: widget.user.isProActive,
+        );
+        return _blocked!.contains(person?.uid) ? null : person;
+      },
     );
   }
 
@@ -1060,11 +1165,15 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
         builder: (_) => ItemizedBillSplitScreen(
           currentUser: widget.user,
           availableFriends: _latestFriends,
-          onScanItemized: (source) =>
-              widget.aiExpenseService.pickAndParseItemizedBill(
-                currentUser: widget.user,
-                source: source,
-              ),
+          onScanItemized: (source) async {
+            if (!await _confirmExtraction()) {
+              return null;
+            }
+            return widget.aiExpenseService.pickAndParseItemizedBill(
+              currentUser: widget.user,
+              source: source,
+            );
+          },
           onPickFriend: _pickFriend,
         ),
       ),
@@ -1079,14 +1188,14 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
           availableFriends: _latestFriends,
           aiDraft: draft,
           onPickFriend: _pickFriend,
-          onAttachReceiptWithSource: (source) =>
-              widget.cloudinaryService.pickAndUploadReceipt(
-                source: source,
-                callerUid: widget.user.uid,
-                isPro: widget.user.isProActive,
-              ),
-          onSaveExpense: (e) =>
-              widget.expenseService.saveExpense(e, callerUid: widget.user.uid),
+          onAttachReceiptWithSource: widget.cloudinaryService.isConfigured
+              ? (source) => widget.cloudinaryService.pickAndUploadReceipt(
+                  source: source,
+                  callerUid: widget.user.uid,
+                  isPro: widget.user.isProActive,
+                )
+              : null,
+          onSaveExpense: _saveExpense,
           generateExpenseId: widget.expenseService.generateExpenseId,
         ),
       ),
@@ -1110,9 +1219,12 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
       context,
       SmoothPageRoute(
         builder: (_) => SettingsScreen(
+          onSharingControls: _openSharing,
           onSetPassword: widget.authService.canSetGooglePassword
               ? (email, password) => widget.authService.setGooglePassword(
-                  widget.user.uid, email, password,
+                  widget.user.uid,
+                  email,
+                  password,
                 )
               : null,
           currentUser: widget.user,
@@ -1133,26 +1245,33 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
           ),
           onReminderChanged: (enabled, time) async {
             await widget.notificationService.ready;
-            if (!widget.notificationService.isInitialized) return;
+            if (!widget.notificationService.isInitialized) {
+              throw StateError('Notifications unavailable on this device.');
+            }
             if (enabled) {
               final granted = await widget.notificationService
                   .requestPermissions();
-              if (granted) {
-                await widget.notificationService.scheduleDailyReminder(
-                  hour: time.hour,
-                  minute: time.minute,
+              if (!granted) {
+                throw StateError(
+                  'Allow notifications in device settings to enable reminders.',
                 );
               }
+              await widget.notificationService.scheduleDailyReminder(
+                hour: time.hour,
+                minute: time.minute,
+              );
             } else {
               await widget.notificationService.cancelDailyReminder();
             }
           },
-          onUpdateProfile: (displayName, upiId) =>
-              widget.authService.updateProfile(
-                currentUser: widget.user,
-                displayName: displayName,
-                upiId: upiId,
-              ),
+          onUpdateProfile: (displayName, upiId) async {
+            await _requireTerms();
+            await widget.authService.updateProfile(
+              currentUser: widget.user,
+              displayName: displayName,
+              upiId: upiId,
+            );
+          },
           onLoadRateLimits: () => widget.rateLimitService.getAllStatuses(
             uid: widget.user.uid,
             isPro: widget.user.isProActive,
@@ -1169,12 +1288,16 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
               await service.deleteAccount(account);
             } on RecentLoginRequired {
               if (!mounted) return;
-              final verified = await Navigator.push<bool>(context, SmoothPageRoute<bool>(
-                builder: (_) => ConfirmIdentityPage(
-                  google: service.usesGoogle,
-                  verify: (password) => service.confirmIdentity(uid, password),
+              final verified = await Navigator.push<bool>(
+                context,
+                SmoothPageRoute<bool>(
+                  builder: (_) => ConfirmIdentityPage(
+                    google: service.usesGoogle,
+                    verify: (password) =>
+                        service.confirmIdentity(uid, password),
+                  ),
                 ),
-              ));
+              );
               if (verified != true) throw const AuthCancelledException();
               await service.deleteAccount(account);
             }
@@ -1183,6 +1306,8 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
               final prefs = await prefsProvider();
               await prefs.remove('receipt_ai_consent_v1_$uid');
               await prefs.remove('receipt_ai_consent_v2_$uid');
+              await prefs.remove('blocked_$uid');
+              await prefs.remove('sharing_v1_$uid');
               await prefs.remove('onboarding_done_$uid');
             } catch (_) {}
           },
@@ -1190,31 +1315,14 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
           onOpenProPlan: () => unawaited(_openProPlan()),
           onSignOut: widget.onSignOut,
           voiceService: widget.voiceService,
-          onOpenCalculators: () => unawaited(_openCalculators()),
           onOpenWeeklyWrapped: () => unawaited(_openWeeklyWrapped()),
         ),
       ),
     );
   }
 
-  Future<void> _openCalculators() async {
-    if (!mounted) return;
-    await FinanceCalculatorsSheet.show(
-      context,
-      isProUser: widget.user.isProActive,
-      onOpenProPlan: () => unawaited(_openProPlan()),
-    );
-  }
-
   Future<void> _openWeeklyWrapped() async {
     if (!mounted) return;
-    final config = await widget.budgetService.loadBudgetConfig(widget.user.uid);
-    if (!mounted) return;
-    final pacing = widget.budgetService.computePacing(
-      expenses: _latestExpenses,
-      currentUid: widget.user.uid,
-      config: config,
-    );
     final wrapped = widget.budgetService.buildWeeklyWrapped(
       expenses: _latestExpenses,
       currentUid: widget.user.uid,
@@ -1222,26 +1330,10 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
     await WeeklyWrappedSheet.show(
       context,
       summary: wrapped,
-      pacing: pacing,
       voiceService: widget.voiceService,
       isProUser: widget.user.isProActive,
       onOpenProPlan: () => unawaited(_openProPlan()),
     );
-  }
-
-  Future<void> _launchSettleUpi(AppUser friend, int amountPaise) async {
-    final upi = friend.upiId?.trim() ?? '';
-    if (upi.isEmpty) return;
-    final uri = widget.upiPaymentService.buildPeerSettleUri(
-      friendUpiId: upi,
-      friendName: friend.displayName,
-      amountPaise: amountPaise,
-      note: 'Split settle-up via Monetra',
-    );
-    final launched = await widget.upiPaymentService.launchUpiApp(uri);
-    if (!launched && mounted) {
-      _showMessage('Could not open a UPI app on this device.');
-    }
   }
 
   void _scheduleWidgetSync(List<Expense> expenses) {
@@ -1299,11 +1391,26 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (_blockLoadFailed) {
+      return _CenteredError(
+        message: 'Could not load sharing preferences on this device.',
+        actionLabel: 'Retry',
+        onAction: _loadBlocks,
+        secondaryLabel: 'Sign out',
+        onSecondaryAction: widget.onSignOut,
+      );
+    }
+    if (_blocked == null) {
+      return const _CenteredLoader(message: 'Loading preferences...');
+    }
     return StreamBuilder<List<AppUser>>(
       stream: _friendsStream,
       builder: (context, friendsSnapshot) {
         if (friendsSnapshot.hasData) {
-          _latestFriends = friendsSnapshot.data!;
+          _allPeople = friendsSnapshot.data!;
+          _latestFriends = _allPeople
+              .where((p) => !_blocked!.contains(p.uid))
+              .toList();
           if (!_friendsInitialLoaded) {
             _friendsInitialLoaded = true;
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1336,7 +1443,10 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
                 useSkeleton: true,
               );
             } else {
-              final expenses = expensesSnapshot.data ?? const [];
+              _allBills = expensesSnapshot.data ?? const [];
+              final expenses = _allBills
+                  .where((e) => !e.participantIds.any(_blocked!.contains))
+                  .toList();
               _latestExpenses = expenses;
               _scheduleWidgetSync(expenses);
 
@@ -1345,46 +1455,63 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
                 currentUser: widget.user,
                 availableFriends: _latestFriends,
                 expenses: expenses,
-                onSaveExpense: (e) => widget.expenseService.saveExpense(
-                  e,
-                  callerUid: widget.user.uid,
-                ),
+                onSaveExpense: _saveExpense,
                 onDeleteExpense: widget.expenseService.deleteExpense,
                 onPickFriend: _pickFriend,
-                onAttachReceipt: () =>
-                    widget.cloudinaryService.pickAndUploadReceipt(
-                      callerUid: widget.user.uid,
-                      isPro: widget.user.isProActive,
-                    ),
-                onAttachReceiptWithSource: (source) =>
-                    widget.cloudinaryService.pickAndUploadReceipt(
-                      source: source,
-                      callerUid: widget.user.uid,
-                      isPro: widget.user.isProActive,
-                    ),
-                onParseSentence: (sentence) =>
-                    widget.aiExpenseService.parseSentence(
-                      sentence: sentence,
-                      currentUser: widget.user,
-                      friends: _latestFriends,
-                    ),
-                onParseMultipleSentences: (text) =>
-                    widget.aiExpenseService.parseMultipleSentences(
-                      text: text,
-                      currentUser: widget.user,
-                      friends: _latestFriends,
-                    ),
-                onParseBillImage: () =>
-                    widget.aiExpenseService.pickAndParseBillImage(
-                      currentUser: widget.user,
-                      friends: _latestFriends,
-                    ),
-                onParseBillImageWithSource: (source) =>
-                    widget.aiExpenseService.pickAndParseBillImage(
-                      currentUser: widget.user,
-                      friends: _latestFriends,
-                      source: source,
-                    ),
+                onAttachReceipt: widget.cloudinaryService.isConfigured
+                    ? () => widget.cloudinaryService.pickAndUploadReceipt(
+                        callerUid: widget.user.uid,
+                        isPro: widget.user.isProActive,
+                      )
+                    : null,
+                onAttachReceiptWithSource: widget.cloudinaryService.isConfigured
+                    ? (source) => widget.cloudinaryService.pickAndUploadReceipt(
+                        source: source,
+                        callerUid: widget.user.uid,
+                        isPro: widget.user.isProActive,
+                      )
+                    : null,
+                onParseSentence: (sentence) async {
+                  if (!await _confirmExtraction()) {
+                    return null;
+                  }
+                  return widget.aiExpenseService.parseSentence(
+                    sentence: sentence,
+                    currentUser: widget.user,
+                    friends: _latestFriends,
+                  );
+                },
+                onParseMultipleSentences: (text) async {
+                  if (!await _confirmExtraction()) {
+                    throw Exception(
+                      'No note was sent. You can enter the expense manually.',
+                    );
+                  }
+                  return widget.aiExpenseService.parseMultipleSentences(
+                    text: text,
+                    currentUser: widget.user,
+                    friends: _latestFriends,
+                  );
+                },
+                onParseBillImage: () async {
+                  if (!await _confirmExtraction()) {
+                    return null;
+                  }
+                  return widget.aiExpenseService.pickAndParseBillImage(
+                    currentUser: widget.user,
+                    friends: _latestFriends,
+                  );
+                },
+                onParseBillImageWithSource: (source) async {
+                  if (!await _confirmExtraction()) {
+                    return null;
+                  }
+                  return widget.aiExpenseService.pickAndParseBillImage(
+                    currentUser: widget.user,
+                    friends: _latestFriends,
+                    source: source,
+                  );
+                },
                 onPeekQuota: (action) => widget.rateLimitService.peekStatus(
                   uid: widget.user.uid,
                   action: action,
@@ -1394,7 +1521,6 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
                 onOpenAiCoach: _openAiCoach,
                 onOpenProPlan: () => unawaited(_openProPlan()),
                 onOpenSettings: () => unawaited(_openSettings()),
-                onLaunchSettleUpi: _launchSettleUpi,
                 onRefresh: () async {
                   _retryExpensesStream();
                 },
@@ -1405,7 +1531,6 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
                 onDismissSpotlightTip: () => unawaited(_dismissSpotlightTip()),
                 voiceService: widget.voiceService,
                 budgetService: widget.budgetService,
-                onOpenCalculators: () => unawaited(_openCalculators()),
               );
             }
 

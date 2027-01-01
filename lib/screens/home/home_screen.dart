@@ -1,4 +1,3 @@
-import '../../services/launch_config.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
@@ -34,7 +33,7 @@ enum _SplitSortOrder { newest, highest }
 
 /// Monetra Home Dashboard (Tab 0) + Splits Calendar & Settlement View (Tab 1)
 /// with floating bottom dock, Obsidian action shelves, interactive bar chart,
-/// weekly calendar strip, and full voice/AI/UPI workflows.
+/// weekly calendar strip, and full voice and expense entry workflows.
 class HomeScreen extends StatefulWidget {
   final AppUser? currentUser;
   final List<AppUser>? availableFriends;
@@ -129,7 +128,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final ScrollController _splitsScrollController = ScrollController();
 
   late final BudgetService _budgetService;
-  BudgetConfig _budgetConfig = const BudgetConfig();
   List<RecurringBill> _recurringBills = const [];
   final Set<String> _collapsingExpenseIds = <String>{};
 
@@ -139,7 +137,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final GlobalKey _tourChartKey = GlobalKey();
   final GlobalKey _tourAddBtnKey = GlobalKey();
   final GlobalKey _tourAiBtnKey = GlobalKey();
-  final GlobalKey _tourBudgetBtnKey = GlobalKey();
+  final GlobalKey _tourStatsBtnKey = GlobalKey();
   final GlobalKey _tourDockKey = GlobalKey();
 
   static const AppUser _dummyMe = AppUser(
@@ -235,84 +233,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadLocalFinanceState() async {
     final uid = _activeUser.uid;
-    final config = await _budgetService.loadBudgetConfig(uid);
     final bills = await _budgetService.loadRecurringBills(uid);
     if (!mounted) return;
     setState(() {
-      _budgetConfig = config;
       _recurringBills = bills;
     });
   }
 
-  Future<void> _openBudgetCapEditor() async {
-    final tokens = AppTheme.tokensOf(context);
-    final amountField = GlobalKey<FormFieldState<String>>();
-    final updatedPaise = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        scrollable: true,
-        title: const Text('Monthly Budget Cap'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Used to compute your Safe-to-Spend daily allowance.',
-              style: TextStyle(color: tokens.textSecondary, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: amountField,
-              initialValue: MoneyUtils.formatForInput(
-                _budgetConfig.monthlyLimitPaise,
-              ),
-              validator: _validateAmount,
-              autovalidateMode: AutovalidateMode.onUserInteraction,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                prefixText: '${MoneyUtils.currencySymbol.trim()} ',
-                labelText: 'Monthly target (${MoneyUtils.currencyCode})',
-                hintText: '20000',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final field = amountField.currentState!;
-              if (field.validate()) {
-                Navigator.pop(
-                  ctx,
-                  MoneyUtils.parseAmountToMinorUnits(field.value!),
-                );
-              }
-            },
-            child: const Text('Save Cap'),
-          ),
-        ],
-      ),
-    );
-    if (updatedPaise == null || !mounted) return;
-    final nextConfig = _budgetConfig.copyWith(monthlyLimitPaise: updatedPaise);
-    await _budgetService.saveBudgetConfig(_activeUser.uid, nextConfig);
-    if (!mounted) return;
-    setState(() => _budgetConfig = nextConfig);
-    _showMessage('Budget updated to ${MoneyUtils.formatInr(updatedPaise)}/mo');
-  }
-
   Future<void> _openWeeklyWrapped() async {
-    final pacing = _budgetService.computePacing(
-      expenses: _allExpenses,
-      currentUid: _activeUser.uid,
-      config: _budgetConfig,
-    );
     final wrapped = _budgetService.buildWeeklyWrapped(
       expenses: _allExpenses,
       currentUid: _activeUser.uid,
@@ -320,35 +248,16 @@ class _HomeScreenState extends State<HomeScreen> {
     await WeeklyWrappedSheet.show(
       context,
       summary: wrapped,
-      pacing: pacing,
       voiceService: widget.voiceService,
       isProUser: _activeUser.isProActive,
       onOpenProPlan: _handleOpenProPlan,
     );
   }
 
-  Future<void> _openCalculators() async {
-    if (widget.onOpenCalculators != null) {
-      widget.onOpenCalculators!();
-      return;
-    }
-    await FinanceCalculatorsSheet.show(
-      context,
-      isProUser: _activeUser.isProActive,
-      onOpenProPlan: _handleOpenProPlan,
-    );
-  }
-
-  Future<void> _openBudgetAndAnalyticsSheet(List<Expense> modeExpenses) async {
+  Future<void> _openCategoryReport(List<Expense> modeExpenses) async {
     final tokens = AppTheme.tokensOf(context);
     final isPersonal = _mode == AppMode.personal;
     final myUid = _activeUser.uid;
-    final pacing = _budgetService.computePacing(
-      expenses: _allExpenses,
-      currentUid: myUid,
-      config: _budgetConfig,
-    );
-
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -365,7 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Budget & Category Report',
+                      'Category Report',
                       style: TextStyle(
                         color: tokens.textPrimary,
                         fontSize: 19,
@@ -388,18 +297,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               const SizedBox(height: 10),
-              MonetraDailyPacingCard(
-                pacing: pacing,
-                onEditBudget: () {
-                  Navigator.pop(ctx);
-                  unawaited(_openBudgetCapEditor());
-                },
-                onOpenWrapped: () {
-                  Navigator.pop(ctx);
-                  unawaited(_openWeeklyWrapped());
-                },
-              ),
-              const SizedBox(height: 14),
               DynamicAnalyticsCard(
                 expenses: modeExpenses,
                 currentUid: myUid,
@@ -411,19 +308,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 },
                 initiallyExpanded: true,
                 margin: EdgeInsets.zero,
-              ),
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  unawaited(_openCalculators());
-                },
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  shape: const StadiumBorder(),
-                ),
-                icon: const Icon(Icons.calculate_rounded, size: 18),
-                label: const Text('EMI, SIP & Tax Calculators'),
               ),
             ],
           ),
@@ -478,7 +362,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       onSaved: (value) => title = value!.trim(),
                       decoration: const InputDecoration(
                         labelText: 'Subscription / Bill name',
-                        hintText: 'e.g. Wi-Fi Fiber, Gym, EMI',
+                        hintText: 'e.g. Wi-Fi, gym membership',
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -917,68 +801,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (widget.onOpenProPlan != null) {
       widget.onOpenProPlan!();
     } else {
-      unawaited(_showProPreviewSheet());
+      _startCoachTour();
     }
-  }
-
-  Future<void> _showProPreviewSheet() async {
-    final tokens = AppTheme.tokensOf(context);
-    await showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const BunnyMascotStage(pose: BunnyMascotPose.proVip, size: 64),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _activeUser.isProActive
-                            ? 'Monetra Pro Active'
-                            : 'Monetra Pro VIP',
-                        style: TextStyle(
-                          color: tokens.textPrimary,
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        'Unlimited AI bill scans, Daily AI Spending Coach & Priority cloud sync.',
-                        style: TextStyle(
-                          color: tokens.textSecondary,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(double.infinity, 50),
-                backgroundColor: AppTheme.cobalt,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Got it'),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Future<void> _openQuickActionsMenu() async {
@@ -1092,17 +916,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(height: 8),
                       _QuickSheetActionTile(
-                        icon: Icons.calculate_rounded,
-                        title: MoneyUtils.isInrActive
-                            ? 'EMI, SIP & Tax Calculators'
-                            : 'EMI, SIP & Budget Planner',
-                        subtitle: MoneyUtils.isInrActive
-                            ? 'New vs Old Tax Regime & wealth planner'
-                            : 'Loan EMI, SIP wealth & 50/30/20 allocator',
-                        onTap: () => Navigator.pop(ctx, 'calc'),
-                      ),
-                      const SizedBox(height: 8),
-                      _QuickSheetActionTile(
                         icon: Icons.explore_outlined,
                         title: 'Interactive Button Tour',
                         subtitle: 'Step-by-step guide to every control',
@@ -1112,7 +925,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       _QuickSheetActionTile(
                         icon: Icons.calendar_today_rounded,
                         title: 'Add Recurring Bill',
-                        subtitle: 'Track monthly subs, EMIs & yearly cost',
+                        subtitle: 'Track subscriptions and regular bills',
                         onTap: () => Navigator.pop(ctx, 'bill'),
                       ),
                       const SizedBox(height: 8),
@@ -1141,8 +954,6 @@ class _HomeScreenState extends State<HomeScreen> {
         await _openAiQuickEntry();
       case 'wrapped':
         await _openWeeklyWrapped();
-      case 'calc':
-        await _openCalculators();
       case 'tour':
         _startCoachTour();
       case 'bill':
@@ -1188,6 +999,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final action = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text('Settle Up with ${friend.displayName}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1201,7 +1013,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 10),
             Text(
-              'Recording a settlement adds a balancing split entry so your ledger stays accurate.',
+              'Record a payment already made outside Monetra. This updates your ledger without sending money.',
               style: Theme.of(ctx).textTheme.bodySmall
                   ?.copyWith(color: Theme.of(ctx).colorScheme.onSurfaceVariant),
             ),
@@ -1213,16 +1025,6 @@ class _HomeScreenState extends State<HomeScreen> {
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             child: const Text('Cancel'),
           ),
-          if (iOweFriend &&
-              friend.upiId != null &&
-              friend.upiId!.trim().isNotEmpty &&
-              widget.onLaunchSettleUpi != null)
-            OutlinedButton.icon(
-              onPressed: () => Navigator.pop(ctx, 'upi'),
-              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-              icon: const Icon(Icons.qr_code_2, size: 18),
-              label: const Text('Pay via UPI'),
-            ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, 'record'),
             style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
@@ -1232,12 +1034,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
 
-    if (action == null || !mounted) return;
-
-    if (action == 'upi' && widget.onLaunchSettleUpi != null) {
-      await widget.onLaunchSettleUpi!(friend, amountPaise);
-      if (!mounted) return;
-    }
+    if (action != 'record' || !mounted) return;
 
     final settlement = Expense(
       id:
@@ -1290,7 +1087,8 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (ctx) => Padding(
+      isScrollControlled: true,
+      builder: (ctx) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1331,7 +1129,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await _openSettleUpDialog(_resolveFriend(chosen.key), chosen.value);
   }
 
-  Future<void> _openRemindFriendsSheet(Map<String, int> friendBalances) async {
+  Future<void> _openCopyBalanceSheet(Map<String, int> friendBalances) async {
     final owedEntries =
         friendBalances.entries.where((e) => e.value > 0).toList()
           ..sort((a, b) => b.value.compareTo(a.value));
@@ -1346,14 +1144,15 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (ctx) => Padding(
+      isScrollControlled: true,
+      builder: (ctx) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Copy Split Reminder',
+              'Copy Split Balance',
               style: TextStyle(
                 color: tokens.textPrimary,
                 fontSize: 18,
@@ -1362,7 +1161,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Select a friend to copy a clear settle-up note.',
+              'Choose a balance to copy.',
               style: TextStyle(color: tokens.textSecondary, fontSize: 13),
             ),
             const SizedBox(height: 12),
@@ -1386,16 +1185,13 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted || chosen == null) return;
     final friend = _resolveFriend(chosen.key);
     final amountStr = MoneyUtils.formatInr(chosen.value);
-    final upiPart = (_activeUser.upiId != null && _activeUser.upiId!.isNotEmpty)
-        ? ' (UPI: ${_activeUser.upiId})'
-        : '';
     await Clipboard.setData(
       ClipboardData(
         text:
-            'Hi ${friend.displayName}, quick reminder on our Monetra split balance of $amountStr$upiPart.',
+            'Hi ${friend.displayName}, our Monetra split shows a balance of $amountStr.',
       ),
     );
-    _showMessage('Copied reminder for ${friend.displayName}');
+    _showMessage('Copied balance for ${friend.displayName}');
   }
 
   Future<void> _openSplitsGuideSheet() async {
@@ -1404,7 +1200,8 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (ctx) => Padding(
+      isScrollControlled: true,
+      builder: (ctx) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1445,8 +1242,8 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 14),
             Text(
               '• Tap any day pill on the calendar strip to inspect splits from that day.\n'
-              '• Green amounts show what friends owe you; crimson shows what you owe.\n'
-              '• Use Pay via UPI or Settle Up to record a balancing settlement.',
+              '• Green amounts show what friends owe you. Red amounts show what you owe.\n'
+              '• Tap Settle Up to record a settlement made outside Monetra.',
               style: TextStyle(
                 color: tokens.textPrimary,
                 fontSize: 13.5,
@@ -1612,9 +1409,9 @@ class _HomeScreenState extends State<HomeScreen> {
       CoachTourStep(
         id: 'chart',
         targetKey: _tourChartKey,
-        title: 'Spend Chart & AI Insights',
-        description: 'Tap any month bar to inspect that month\'s spend total, or tap View AI insights to chat with Bunny AI Coach about your habits.',
-        voiceScript: 'Tap any bar to check monthly totals, or tap View AI insights to ask Bunny AI Coach about your spending.',
+        title: 'Spend Chart & Insights',
+        description: 'Tap any month bar to inspect that month\'s spend total, or tap View spending insights to see a summary of your entries.',
+        voiceScript: 'Tap any bar to check monthly totals, or tap View spending insights to hear Bunny summarize your entries.',
         icon: Icons.bar_chart_rounded,
         mascotPose: BunnyMascotPose.hero,
       ),
@@ -1637,11 +1434,11 @@ class _HomeScreenState extends State<HomeScreen> {
         mascotPose: BunnyMascotPose.voiceGuide,
       ),
       CoachTourStep(
-        id: 'budget',
-        targetKey: _tourBudgetBtnKey,
-        title: 'Budget, Wrapped & Calculators',
-        description: 'Track your daily Safe-to-Spend cap, top categories, 7-day Weekly Wrapped story, Loan EMI, SIP, and 50/30/20 or Tax planners.',
-        voiceScript: 'Tap Budget and Stats for your Safe to Spend cap, category breakdown, Weekly Wrapped, and smart finance planners.',
+        id: 'stats',
+        targetKey: _tourStatsBtnKey,
+        title: 'Categories & Weekly Wrapped',
+        description: 'See your spending by category. Tap Wrapped for your last seven days.',
+        voiceScript: 'Tap Spending Stats to explore each category or hear your weekly summary.',
         icon: Icons.pie_chart_outline_rounded,
         mascotPose: BunnyMascotPose.calendar,
       ),
@@ -1649,8 +1446,8 @@ class _HomeScreenState extends State<HomeScreen> {
         id: 'dock',
         targetKey: _tourDockKey,
         title: 'Navigation Dock & Quick Menu',
-        description: 'Jump between Home, Splits Calendar & Bills, Bunny AI Coach, Guide, or tap the Grid button for Quick Actions and to replay this tour anytime.',
-        voiceScript: 'Down here, switch tabs across Home, Calendar Bills, AI Coach, and Guide, or tap the grid icon to replay this tour anytime.',
+        description: 'Jump between Home, Splits Calendar & Bills, Spending Insights, Guide, or tap the Grid button for Quick Actions and to replay this tour anytime.',
+        voiceScript: 'Down here, switch tabs across Home, Calendar Bills, Spending Insights, and Guide, or tap the grid icon to replay this tour anytime.',
         icon: Icons.grid_view_rounded,
         mascotPose: BunnyMascotPose.hero,
       ),
@@ -1893,7 +1690,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           itemKeys: [
                             _tourAddBtnKey,
                             _tourAiBtnKey,
-                            _tourBudgetBtnKey,
+                            _tourStatsBtnKey,
                           ],
                           actions: [
                             (
@@ -1912,9 +1709,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             (
                               icon: Icons.pie_chart_outline_rounded,
-                              label: 'Budget & Stats',
+                              label: 'Spending Stats',
                               onTap: () => unawaited(
-                                _openBudgetAndAnalyticsSheet(modeExpenses),
+                                _openCategoryReport(modeExpenses),
                               ),
                               accent: false,
                             ),
@@ -1925,15 +1722,6 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (paidPlansEnabled && !_activeUser.isProActive) ...[
-                                MonetraProSpotlightRow(
-                                  title: 'Upgrade to Monetra Pro',
-                                  subtitle: '100/day AI scans & Coach insights',
-                                  isProActive: false,
-                                  onTap: _handleOpenProPlan,
-                                ),
-                                const SizedBox(height: 14),
-                              ],
                               if (!isPersonal && friendBalances.isNotEmpty) ...[
                                 _buildFriendBalancesBlock(
                                   tokens,
@@ -2408,7 +2196,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Semantics(
       button: true,
-      label: 'View AI insights',
+      label: 'View spending insights',
       child: SpringTapScale(
         pressedScale: 0.985,
         onTap: () => unawaited(_handleOpenAiCoach()),
@@ -2439,7 +2227,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'View AI insights',
+                  'View spending insights',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -2551,9 +2339,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildFriendBalancesBlock(
     MonetraColors tokens,
-    Map<String, int> friendBalances, {
-    bool showUpiButton = true,
-  }) {
+    Map<String, int> friendBalances,
+  ) {
     final entries = friendBalances.entries.toList()
       ..sort((a, b) => b.value.abs().compareTo(a.value.abs()));
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
@@ -2616,15 +2403,15 @@ class _HomeScreenState extends State<HomeScreen> {
               if (hasOwedFriends) ...[
                 const SizedBox(width: 4),
                 IconButton(
-                  tooltip: 'Copy Split Reminder',
+                  tooltip: 'Copy Split Balance',
                   constraints: const BoxConstraints(
                     minWidth: 48,
                     minHeight: 48,
                   ),
                   onPressed: () =>
-                      unawaited(_openRemindFriendsSheet(friendBalances)),
+                      unawaited(_openCopyBalanceSheet(friendBalances)),
                   icon: Icon(
-                    Icons.notifications_active_outlined,
+                    Icons.content_copy_rounded,
                     size: 20,
                     color: tokens.cobalt,
                   ),
@@ -2652,7 +2439,6 @@ class _HomeScreenState extends State<HomeScreen> {
                           friend: _resolveFriend(entries[i].key),
                           netPaise: entries[i].value,
                           isLargeText: isLargeText,
-                          showUpiButton: showUpiButton,
                         ),
                       ],
                     ],
@@ -2669,20 +2455,12 @@ class _HomeScreenState extends State<HomeScreen> {
     required AppUser friend,
     required int netPaise,
     required bool isLargeText,
-    required bool showUpiButton,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final owesMe = netPaise > 0;
     final color = owesMe ? tokens.positive : tokens.negative;
     final signedAmount =
         '${owesMe ? '+' : '-'}${MoneyUtils.formatInr(netPaise.abs())}';
-    final hasUpi =
-        showUpiButton &&
-        !owesMe &&
-        friend.upiId != null &&
-        friend.upiId!.trim().isNotEmpty &&
-        widget.onLaunchSettleUpi != null;
-
     final initials = friend.displayName.trim().isNotEmpty
         ? friend.displayName.trim()[0].toUpperCase()
         : 'F';
@@ -2736,23 +2514,6 @@ class _HomeScreenState extends State<HomeScreen> {
       runSpacing: 6,
       alignment: WrapAlignment.end,
       children: [
-        if (hasUpi)
-          FilledButton.icon(
-            onPressed: () =>
-                unawaited(widget.onLaunchSettleUpi!(friend, netPaise.abs())),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.cobalt,
-              foregroundColor: Colors.white,
-              minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              textStyle: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            icon: const Icon(Icons.qr_code_2_rounded, size: 17),
-            label: const Text('Pay via UPI'),
-          ),
         OutlinedButton(
           onPressed: () => unawaited(_openSettleUpDialog(friend, netPaise)),
           style: OutlinedButton.styleFrom(
@@ -2776,7 +2537,6 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (context, constraints) {
           final shouldStack =
               isLargeText ||
-              (hasUpi && constraints.maxWidth < 430) ||
               constraints.maxWidth < 330;
           if (shouldStack) {
             return Column(
@@ -3154,7 +2914,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                 _buildFriendBalancesBlock(
                                   tokens,
                                   friendBalances,
-                                  showUpiButton: true,
                                 ),
                                 const SizedBox(height: 14),
                               ] else ...[

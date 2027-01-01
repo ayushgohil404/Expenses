@@ -382,7 +382,7 @@ class _SharedReceiptAutoSheetState extends State<SharedReceiptAutoSheet> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'When local reading cannot fill the fields, Monetra sends shared receipt images or text, including visible payment details, to Google Gemini or, if unavailable, Groq via Vercel. This choice also applies to future shares on this device. You can enter details manually instead.',
+                  'When local reading cannot fill the fields, Monetra sends shared receipt images or text, including visible payment details, to Groq or Google Gemini via Vercel. This choice also applies to future shares on this device. You can enter details manually instead.',
                 ),
                 const SizedBox(height: 12),
                 FilledButton(

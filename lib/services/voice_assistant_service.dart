@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'device_access.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -75,7 +77,7 @@ class VoiceAssistantService {
     }
   }
 
-  bool _sttInitialized = false;
+  Future<bool>? _sttInitialization;
   bool _sttAvailable = false;
   bool _disposed = false;
   int _speakEpoch = 0;
@@ -267,10 +269,25 @@ class VoiceAssistantService {
       _sttAvailable = false;
       return false;
     }
-    if (_sttInitialized) return _sttAvailable;
-    _sttInitialized = true;
+    if (_sttAvailable) {
+      if ((await DeviceAccess.read())?.microphone == false) {
+        if (!_disposed) errorMessage.value = _microphoneDenied;
+        return false;
+      }
+      return !_disposed;
+    }
+    // A denial is temporary. Let the next explicit microphone tap retry.
+    return _sttInitialization ??= _initializeSpeech().whenComplete(() {
+      _sttInitialization = null;
+    });
+  }
+
+  static const _microphoneDenied =
+      'Microphone access is off. Type instead or open Account & Settings → App permissions.';
+
+  Future<bool> _initializeSpeech() async {
     try {
-      _sttAvailable = await _stt.initialize(
+      _sttAvailable = await _stt!.initialize(
         onStatus: (String status) {
           if (_disposed) return;
           if (status == SpeechToText.notListeningStatus ||
@@ -286,7 +303,7 @@ class VoiceAssistantService {
           isListening.value = false;
           soundLevel.value = 0.0;
           errorMessage.value = switch (error.errorMsg) {
-            'error_permission' => 'Microphone permission denied. Please allow mic access in Settings.',
+            'error_permission' => _microphoneDenied,
             'error_no_match' =>
               'Didn\'t catch that — tap the mic and try again.',
             'error_speech_timeout' =>
@@ -306,6 +323,10 @@ class VoiceAssistantService {
       errorMessage.value = e.message ?? 'Speech recognition unavailable.';
     } catch (_) {
       _sttAvailable = false;
+    }
+    if (!_sttAvailable && (await DeviceAccess.read())?.microphone == false &&
+        !_disposed) {
+      errorMessage.value = _microphoneDenied;
     }
     return _sttAvailable;
   }

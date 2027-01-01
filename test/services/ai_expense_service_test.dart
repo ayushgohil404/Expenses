@@ -771,36 +771,9 @@ void main() {
     });
 
     test(
-      'generateSpendingInsights and askFinancialCoach parse coach JSON',
+      'Insights count only my share and keep questions and expenses local',
       () async {
-        var callCount = 0;
-        final mockClient = MockClient((_) async {
-          callCount++;
-          if (callCount == 1) {
-            return http.Response(
-              _geminiOk({
-                'headline': 'You spent ₹1,500.00 across 2 expenses.',
-                'topCategorySummary':
-                    'Food is your highest category at ₹1,000.00.',
-                'splitSummary': 'Rahul owes you ₹500.00.',
-                'tips': ['Cook twice more a week', 'Settle Rahul split soon'],
-              }),
-              200,
-              headers: {'content-type': 'application/json; charset=utf-8'},
-            );
-          }
-          return http.Response(
-            _geminiOk({'answer': 'Rahul owes you ₹500.00 from Dinner.'}),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        });
-
-        final service = AiExpenseService(
-          apiKey: 'secret-key',
-          httpClient: mockClient,
-          rateLimitService: rateLimitService,
-        );
+        final service = AiExpenseService(apiKey: '', httpClient: MockClient((_) async => fail('Unexpected cloud call')));
 
         final expenses = [
           Expense(
@@ -833,8 +806,8 @@ void main() {
           expenses: expenses,
           friends: friends,
         );
-        expect(insights.headline, 'You spent ₹1,500.00 across 2 expenses.');
-        expect(insights.tips, hasLength(2));
+        expect(insights.headline, contains('1,000.00'));
+        expect(insights.tips, hasLength(1));
 
         final answer = await service.askFinancialCoach(
           question: 'Who owes me money?',
@@ -842,7 +815,8 @@ void main() {
           expenses: expenses,
           friends: friends,
         );
-        expect(answer, 'Rahul owes you ₹500.00 from Dinner.');
+        expect(answer, contains('Rahul owes you'));
+        expect(answer, contains('500.00'));
       },
     );
   });

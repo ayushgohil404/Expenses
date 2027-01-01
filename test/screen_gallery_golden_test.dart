@@ -457,18 +457,6 @@ void main() {
                 splitCount: 2,
                 netSplitDeltaPaise: 100000,
               ),
-              pacing: const BudgetPacingSnapshot(
-                monthlyLimitPaise: 2000000,
-                spentThisMonthPaise: 1140000,
-                remainingThisMonthPaise: 860000,
-                safeDailyAllowancePaise: 86000,
-                idealDailyRatePaise: 66666,
-                actualDailyRatePaise: 57000,
-                remainingDaysInMonth: 10,
-                progressFraction: 0.57,
-                isOverPace: false,
-                projectedMonthTotalPaise: 1710000,
-              ),
               voiceService: voice,
               isProUser: false,
               onOpenProPlan: () {},
@@ -476,18 +464,6 @@ void main() {
           ),
         ),
         fileName: '16_weekly_wrapped.png',
-      );
-    });
-
-    testWidgets('17 FinanceCalculatorsSheet', (tester) async {
-      await _captureScreen(
-        tester,
-        screen: const Scaffold(
-          body: SafeArea(
-            child: FinanceCalculatorsSheet(isProUser: false),
-          ),
-        ),
-        fileName: '17_finance_calculators.png',
       );
     });
 

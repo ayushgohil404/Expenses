@@ -12,4 +12,4 @@ Open Settings, select Delete Account and confirm. You may need to sign out and s
 
 ## What happens to your information
 
-Deletion removes your login, private and public profile, username and email lookup records, friend links, AI reports and solo expenses. Shared bills remain for other participants. Separately hosted receipt files, technical logs, rate counters and backups may remain. Mention any uploaded receipt files in your request so we can review their removal. Clear local app or browser storage to remove cached settings.
+Deletion removes your login, private and public profile, username and email lookup records, friend links, submitted reports and solo expenses. Shared bills remain for other participants. Separately hosted receipt files, technical logs, rate counters and backups may remain. Mention any uploaded receipt files in your request so we can review their removal. Clear local app or browser storage to remove cached settings.

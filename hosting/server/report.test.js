@@ -40,3 +40,28 @@ test('only verified users can submit a report under their own account',async t=>
   assert.equal(saved[0].data.response,'edited');
   assert.equal(saved[0].data.question,undefined);
 });
+
+test('shared bill reports require membership and store only the reference and reason',async t=>{
+  delete require.cache[require.resolve('../api/ai')];
+  const saved=[];
+  const db={collection:name=>({doc:id=>({
+    get:async()=>({exists:true,get:key=>key==='isSplit'||(id==='mine'?['owner']:['other'])}),
+    collection:sub=>({add:async data=>saved.push({name,id,sub,data})})
+  })})};
+  t.mock.method(common,'services',()=>({db,auth:{verifyIdToken:async()=>({uid:'owner',email_verified:true})}}));
+  t.mock.method(common,'reserve',async()=>true);
+  const handle=require('../api/ai');
+  async function run(targetId){
+    let status=200;
+    await handle({method:'POST',headers:{'content-type':'application/json',authorization:'Bearer test'},
+      body:{data:{action:'reportShared',kind:'bill',targetId,reason:'Harassment',title:'private'}}},
+      {setHeader(){},status(n){status=n;return this},end(){},json(){}});
+    return status;
+  }
+  assert.equal(await run('foreign'),403);
+  assert.equal(await run('mine'),200);
+  assert.equal(saved.length,1);
+  assert.equal(saved[0].id,'owner');
+  assert.equal(saved[0].sub,'sharingReports');
+  assert.equal(saved[0].data.title,undefined);
+});

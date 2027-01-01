@@ -112,7 +112,13 @@ async function main(){
   await request(other.idToken,'/'+report.path,'GET',undefined,403);
   await request(token,'/'+report.path,'GET',undefined,403);
   await shared.set({participantIds:[uid,other.localId]});
+  assert.equal(await api(ai,{data:{action:'reportShared',kind:'person',reason:'Harassment',targetId:other.localId}},again.idToken),200);
+  const sharingReports=await db.collection(name+'/sharingReports').get();
+  assert.equal(sharingReports.size,1);
+  const sharingReport=sharingReports.docs[0].ref;
+  await request(other.idToken,'/'+sharingReport.path,'GET',undefined,403);
   assert.equal(await api(remove,{confirm:true},again.idToken),200);
+  assert.equal((await sharingReport.get()).exists,false);
   assert.equal((await report.get()).exists,false);
   console.log('AI report storage, access isolation and removal passed');
   assert.equal((await solo.get()).exists,false);

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'device_access.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -45,12 +46,7 @@ class NotificationService {
   String get resolvedTimeZone => _resolvedTimeZone;
   Future<void> get ready => _initFuture ?? Future.value();
 
-  bool get isSchedulingSupported {
-    if (kIsWeb) return false;
-    return defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS ||
-        defaultTargetPlatform == TargetPlatform.macOS;
-  }
+  bool get isSchedulingSupported => DeviceAccess.supportsReminders;
 
   /// Initializes timezone DB (via `flutter_timezone`) and notification plugin.
   Future<void> init({
@@ -144,7 +140,7 @@ class NotificationService {
         AndroidFlutterLocalNotificationsPlugin>();
     if (androidPlugin != null) {
       final granted = await androidPlugin.requestNotificationsPermission();
-      return granted ?? false;
+      return granted == true && (await DeviceAccess.read())?.notifications != false;
     }
 
     final iosPlugin = _plugin.resolvePlatformSpecificImplementation<
@@ -188,7 +184,7 @@ class NotificationService {
     await ready;
     if (!_isInitialized || !isSchedulingSupported) return;
     final settings = await getSavedReminderSettings();
-    if (!settings.enabled) return;
+    if (!settings.enabled || (await DeviceAccess.read())?.notifications == false) return;
 
     final pending = await _plugin.pendingNotificationRequests();
     final alreadyScheduled = pending.any((r) => r.id == dailyReminderId);
@@ -212,13 +208,6 @@ class NotificationService {
     _assertInitialized();
     RangeError.checkValueInInterval(hour, 0, 23, 'hour');
     RangeError.checkValueInInterval(minute, 0, 59, 'minute');
-
-    if (persistPreference) {
-      final prefs = await _prefsProvider();
-      await prefs.setBool(_prefEnabled, true);
-      await prefs.setInt(_prefHour, hour);
-      await prefs.setInt(_prefMinute, minute);
-    }
 
     if (!isSchedulingSupported) return;
 
@@ -247,16 +236,22 @@ class NotificationService {
       matchDateTimeComponents: DateTimeComponents.time,
       payload: payload,
     );
+
+    if (persistPreference) {
+      final prefs = await _prefsProvider();
+      await prefs.setBool(_prefEnabled, true);
+      await prefs.setInt(_prefHour, hour);
+      await prefs.setInt(_prefMinute, minute);
+    }
   }
 
   Future<void> cancelDailyReminder({bool persistPreference = true}) async {
     _assertInitialized();
+    if (isSchedulingSupported) await _plugin.cancel(dailyReminderId);
     if (persistPreference) {
       final prefs = await _prefsProvider();
       await prefs.setBool(_prefEnabled, false);
     }
-    if (!isSchedulingSupported) return;
-    await _plugin.cancel(dailyReminderId);
   }
 
   Future<void> showInstantNotification({

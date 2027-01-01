@@ -19,11 +19,12 @@ For standalone deployment, the deployment folder is `hosting/`. It includes a co
 | --- | --- |
 | FIREBASE_SERVICE_ACCOUNT_JSON | Entire JSON for a dedicated server identity in expensestracker-8ec7e with Firebase Authentication user management and Firestore data access. Use a least-privilege identity. This is separate from the web Firebase configuration. |
 | MONETRA_SERVER_SECRET | For AI request counters, use a unique random secret at least 32 characters long. Generate locally with openssl rand -hex 32. Keep it stable across instances. |
-| GEMINI_API_KEY | Your Gemini API key. Replace it if previously shipped in a client or shared publicly. Review model availability and usage budgets. |
-| GROQ_API_KEY | Server-only fallback key. Set it in the intended Vercel environment before deploying. Never use a Flutter dart-define. |
+| GEMINI_API_KEY | Optional server-only key. Ignored unless the approval setting below is enabled. |
+| GEMINI_PRIVATE_DATA_APPROVED | Leave unset for unpaid Gemini. Set to true only after verifying provider terms, audience, regions and data handling. This is an operator confirmation, not an automatic verification. |
+| GROQ_API_KEY | Server-only key. Groq handles extraction directly when Gemini is disabled. Review provider terms and enable Zero Data Retention before handling private inputs. Set it in the intended Vercel environment before deploying. Never use a Flutter dart-define. |
 | GROQ_MODEL | Optional Groq model with vision and JSON mode. Defaults to `qwen/qwen3.8-27b`. |
 
-The app uses one server reservation per request across both providers. Older clients that have not opted into this fallback remain on Gemini. Verify the production domain points to this branch before testing Android, which uses that domain by default.
+The app uses one server reservation per request across both providers. Older clients without Groq consent cannot use cloud extraction while Gemini is disabled. Verify the production domain points to this branch before testing Android, which uses that domain by default.
 
 ## Public URLs
 

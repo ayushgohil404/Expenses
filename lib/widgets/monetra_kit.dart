@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/budget_models.dart';
 import '../services/voice_assistant_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/money_utils.dart';
@@ -1260,7 +1259,7 @@ class MonetraFloatingBottomDock extends StatelessWidget {
   static const _tabs = <({IconData icon, String label})>[
     (icon: Icons.home_rounded, label: 'Home'),
     (icon: Icons.calendar_month_rounded, label: 'Splits'),
-    (icon: Icons.auto_awesome_rounded, label: 'AI'),
+    (icon: Icons.auto_awesome_rounded, label: 'Insights'),
     (icon: Icons.menu_book_rounded, label: 'Guide'),
   ];
 
@@ -1564,146 +1563,6 @@ class MonetraProSpotlightRow extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Forward-looking Safe-to-Spend Daily Pacing meter inspired by AboutMoney.
-class MonetraDailyPacingCard extends StatelessWidget {
-  final BudgetPacingSnapshot pacing;
-  final VoidCallback onEditBudget;
-  final VoidCallback? onOpenWrapped;
-
-  const MonetraDailyPacingCard({
-    super.key,
-    required this.pacing,
-    required this.onEditBudget,
-    this.onOpenWrapped,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTheme.tokensOf(context);
-    final over = pacing.isOverPace || pacing.isOverBudget;
-    final statusColor = over ? tokens.negative : tokens.positive;
-    final statusBg = over ? tokens.negativeBg : tokens.positiveBg;
-
-    final statusPill = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: statusBg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        over ? 'Over pace' : 'On track',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: statusColor,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: tokens.canvas,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: tokens.hairline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 6,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Safe to spend today',
-                    style: TextStyle(
-                      color: tokens.textSecondary,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      '${MoneyUtils.formatInr(pacing.safeDailyAllowancePaise)} / day',
-                      style: AppTheme.tabular(
-                        TextStyle(
-                          color: tokens.textPrimary,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              statusPill,
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: pacing.progressFraction,
-              minHeight: 7,
-              backgroundColor: tokens.surfaceSubtle,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                over ? tokens.negative : tokens.cobalt,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              Text(
-                '${MoneyUtils.formatInrCompact(pacing.spentThisMonthPaise)} of ${MoneyUtils.formatInrCompact(pacing.monthlyLimitPaise)} · ${pacing.remainingDaysInMonth}d left',
-                style: AppTheme.tabular(
-                  TextStyle(
-                    color: tokens.textSecondary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              if (onOpenWrapped != null)
-                TextButton(
-                  onPressed: onOpenWrapped,
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  child: const Text('Wrapped'),
-                ),
-              TextButton(
-                onPressed: onEditBudget,
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
-                child: const Text('Set cap'),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

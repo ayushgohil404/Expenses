@@ -1,6 +1,10 @@
 package com.ayush.expenses
 
+import android.Manifest
+import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
 import android.net.Uri
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
@@ -16,12 +20,36 @@ class MainActivity : FlutterActivity() {
     }
 
     private val reader = Executors.newSingleThreadExecutor()
+    private var accessChannel: MethodChannel? = null
     private var shareChannel: MethodChannel? = null
     private var listening = false
     private val waiting = ArrayDeque<Map<String, Any?>>()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        accessChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.ayush.expenses/device_access"
+        ).also { bridge ->
+            bridge.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "read" -> {
+                        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+                        val channelEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                            manager.getNotificationChannel("daily_expense_reminder")?.importance !=
+                            NotificationManager.IMPORTANCE_NONE
+                        result.success(mapOf(
+                            "microphone" to (checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                PackageManager.PERMISSION_GRANTED),
+                            "notifications" to (manager.areNotificationsEnabled() && channelEnabled)
+                        ))
+                    }
+                    "openApp" -> result.success(openSettings(false))
+                    "openNotifications" -> result.success(openSettings(true))
+                    else -> result.notImplemented()
+                }
+            }
+        }
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHARE_CHANNEL)
         shareChannel = channel
         channel.setMethodCallHandler { call, result ->
@@ -37,6 +65,17 @@ class MainActivity : FlutterActivity() {
         acceptShare(intent)
     }
 
+    private fun openSettings(notifications: Boolean): Boolean {
+        if (notifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val notificationSettings = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            if (runCatching { startActivity(notificationSettings) }.isSuccess) return true
+        }
+        val appSettings = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.fromParts("package", packageName, null))
+        return runCatching { startActivity(appSettings) }.isSuccess
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -44,6 +83,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        accessChannel?.setMethodCallHandler(null)
+        accessChannel = null
         shareChannel?.setMethodCallHandler(null)
         shareChannel = null
         reader.shutdownNow()

@@ -2,7 +2,6 @@ import 'package:expenses/models/app_user.dart';
 import 'package:expenses/models/expense.dart';
 import 'package:expenses/screens/home/home_screen.dart';
 import 'package:expenses/screens/settings/settings_screen.dart';
-import 'package:expenses/screens/tools/wrapped_and_calculators_sheet.dart';
 import 'package:expenses/services/rate_limit_service.dart';
 import 'package:expenses/services/voice_assistant_service.dart';
 import 'package:expenses/theme/app_theme.dart';
@@ -102,10 +101,10 @@ void main() {
 
         final expectedTitles = <String>[
           'Personal | Split & Search',
-          'Spend Chart & AI Insights',
+          'Spend Chart & Insights',
           'Add Expense',
           'AI & Voice Quick Entry',
-          'Budget, Wrapped & Calculators',
+          'Categories & Weekly Wrapped',
           'Navigation Dock & Quick Menu',
         ];
 
@@ -289,27 +288,6 @@ void main() {
       await tester.pump();
       expect(tourReplayed, isTrue);
     });
-
-    testWidgets(
-      'FinanceCalculatorsSheet shows 50/30/20 Plan',
-      (tester) async {
-        MoneyUtils.setCurrencyByCode('USD');
-
-        await tester.pumpWidget(
-          _wrapTest(
-            child: const Scaffold(
-              body: FinanceCalculatorsSheet(isProUser: false),
-            ),
-          ),
-        );
-        await tester.pump(const Duration(milliseconds: 250));
-        expect(find.text('50/30/20 Plan'), findsOneWidget);
-        await tester.tap(find.text('50/30/20 Plan'));
-        await tester.pump(const Duration(milliseconds: 250));
-        expect(find.text('50 / 30 / 20 Monthly Budget Split'), findsOneWidget);
-
-      },
-    );
 
     testWidgets('MonetraLogoMark renders official brand logo asset safely', (
       tester,

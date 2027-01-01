@@ -8,17 +8,21 @@ Firebase Authentication handles Google sign-in, email addresses, passwords, veri
 
 ## Expenses and sharing
 
-Firebase stores ledger entries, amounts, categories, dates, participants, balances and profile details, including any optional UPI ID. People who know your email or username can look up your profile. Split participants can see shared entries and relevant profile details. Changes to shared expenses affect everyone involved. Keep sensitive details out of titles and notes. Android widgets may show expense details on your home screen.
+Firebase stores ledger entries, amounts, categories, dates, participants, balances and profile details, including legacy profile information such as previously stored UPI IDs. People who know your email or username can look up your profile. Split participants can see shared entries and relevant profile details. Changes to shared expenses affect everyone involved. Keep sensitive details out of titles and notes. Android widgets may show expense details on your home screen.
 
 ## Receipts and AI
 
 Common UPI text can be read locally. For shared receipts that need AI, we ask permission before sending the text or image for scanning. Reset that choice in Settings under Share to Track. Shared images may be cached temporarily. Review each draft before saving.
 
-When you choose AI features, Monetra sends relevant information through Vercel to Google Gemini. If Gemini is unavailable or returns unusable output, Monetra may send the same request to Groq for processing. This can include prompts, receipt images, friend labels and spending history. Avoid sharing full bank details, passwords or payment PINs. When you choose to attach a receipt and uploads are enabled, Cloudinary hosts the image. Anyone with its link may be able to view it.
+Quick entry and itemized scans ask before sending your note or selected receipt through Vercel to Groq or Google Gemini. If Gemini fails, the same request may be sent to Groq. Input may contain personal names or payment details. Remove private information before submitting. The app matches partners locally without adding the full friend list to the extraction prompt. Spending Insights and typed questions about your ledger are calculated locally.
 
-## Reporting AI responses
+Scanning does not automatically attach a photo. If receipt hosting is configured and you choose to upload a photo, Cloudinary hosts it. Anyone with the link can view the uploaded file.
 
-You can report an AI Coach reply or summary inside Monetra. Review and edit the text before sending it. We store the submitted text, response type, review status and submission time under your account in Firestore to investigate reports and improve safeguards. We remove these reports when your account is deleted.
+## Reports and blocking
+
+If you report a response, we receive the text you review before submitting. If you report a person or bill, we receive the record identifier and the reason you select. Monetra stores these reports under your account in Firestore with the submission time, type and status so we can investigate abuse. They are removed when your account is deleted. Reports are not sent to the extraction providers.
+
+Blocked partner IDs are stored locally per signed-in account. The app hides these partners and related bills on that device. Shared records remain available to other participants and on other devices.
 
 ## Device permissions
 

@@ -50,7 +50,7 @@ class _TestAiCoachService extends AiExpenseService {
       topCategorySummary: 'Food leads at ₹270.00 (52% of your share).',
       splitSummary: 'Rahul owes you ₹250.00; you owe Priya ₹150.00.',
       tips: const [
-        'Settle Rahul and Priya balances via UPI to keep your ledger clean.',
+        'The ledger includes two split entries.',
       ],
       generatedAt: DateTime(2026, 12, 29),
     );
@@ -362,7 +362,7 @@ void main() {
     await tester.tap(find.text('Next'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Calendar splits & instant settle'), findsOneWidget);
+    expect(find.text('Calendar & shared bills'), findsOneWidget);
     await _verifyA11yGuidelines(tester);
 
     await tester.ensureVisible(find.text('Next'));
@@ -384,7 +384,7 @@ void main() {
     await tester.tap(find.text('Finish & Open Dashboard'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
-    expect(completedReminder, isTrue);
+    expect(completedReminder, isFalse);
   });
 
   testWidgets('HomeScreen renders Monetra dashboard, Splits calendar, friend balances & 2.0x scale',
@@ -417,7 +417,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(MonetraBarChart), findsOneWidget);
-    expect(find.text('View AI insights'), findsOneWidget);
+    expect(find.text('View spending insights'), findsOneWidget);
     expect(find.text('Your Total Spend'), findsOneWidget);
     expect(find.byTooltip('Open user guide'), findsOneWidget);
     expect(find.text('Upgrade to Monetra Pro'), findsNothing);
@@ -449,13 +449,49 @@ void main() {
     expect(find.text('Splits & Ledger'), findsOneWidget);
     expect(find.textContaining('Friend Balances'), findsOneWidget);
     expect(find.text('Settle Up'), findsWidgets);
-    expect(find.text('Pay via UPI'), findsWidgets);
+    expect(find.text('Pay via UPI'), findsNothing);
 
     // Tap a calendar day so the "All days" filter pill also lays out at 2.0x scale.
     await tester.tap(find.text('16').first);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('All days'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Settlement records one entry and never launches a payment app',
+      (WidgetTester tester) async {
+    final saved = <Expense>[];
+    await tester.pumpWidget(
+      _wrapTestApp(
+        HomeScreen(
+          currentUser: testUser,
+          availableFriends: testFriends,
+          expenses: [sampleExpenses.last],
+          onSaveExpense: (expense) async => saved.add(expense),
+          onLaunchSettleUpi: (_, _) async => fail('Unexpected payment handoff'),
+        ),
+        size: const Size(390, 844),
+        disableAnimations: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.calendar_month_rounded));
+    await tester.pumpAndSettle();
+    final settle = find.text('Settle Up').first;
+    await tester.ensureVisible(settle);
+    await tester.pumpAndSettle();
+    await tester.tap(settle);
+    await tester.pumpAndSettle();
+    expect(find.text('Pay via UPI'), findsNothing);
+    expect(find.textContaining('without sending money'), findsOneWidget);
+    expect(saved, isEmpty);
+    await tester.tap(find.text('Record Settlement'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(saved.single.isSettlement, isTrue);
+    expect(saved.single.totalPaise, 15000);
+    expect(saved.single.paidByUid, testUser.uid);
   });
 
   testWidgets('HomeScreen supports reduced motion (disableAnimations) without RenderAnimatedSize crash',
@@ -506,7 +542,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('HomeScreen Budget & Stats sheet and AI Batch Add All work cleanly',
+  testWidgets('HomeScreen Spending Stats sheet and AI Batch Add All work cleanly',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
@@ -546,15 +582,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Open Budget & Stats sheet from decluttered Obsidian shelf.
-    await tester.ensureVisible(find.text('Budget & Stats'));
-    await tester.tap(find.text('Budget & Stats'));
+    // Open Spending Stats sheet from decluttered Obsidian shelf.
+    await tester.ensureVisible(find.text('Spending Stats'));
+    await tester.tap(find.text('Spending Stats'));
     await tester.pumpAndSettle();
-    expect(find.text('Budget & Category Report'), findsOneWidget);
-    expect(find.text('Safe to spend today'), findsOneWidget);
+    expect(find.text('Category Report'), findsOneWidget);
+    expect(find.text('Safe to spend today'), findsNothing);
     expect(tester.takeException(), isNull);
 
-    Navigator.of(tester.element(find.text('Budget & Category Report'))).pop();
+    Navigator.of(tester.element(find.text('Category Report'))).pop();
     await tester.pumpAndSettle();
 
     // Open AI & Voice -> parse multiple -> tap Add All (2) -> saves both.
@@ -793,7 +829,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('AI Spending Coach'), findsOneWidget);
+    expect(find.text('Spending Insights'), findsOneWidget);
     expect(find.text('Spending Snapshot'), findsOneWidget);
     expect(find.byTooltip('Ask by voice'), findsOneWidget);
     final composer = find.byTooltip('Ask by voice');
@@ -842,7 +878,7 @@ void main() {
       find.text('Rahul currently owes you ₹250.00 from Airport Cab.'),
       findsWidgets,
     );
-    expect(find.text('Bunny Coach'), findsOneWidget);
+    expect(find.text('Bunny Insights'), findsOneWidget);
     expect(tester.getCenter(composer).dy, closeTo(originalY, 1));
 
     expect(find.text('Unlock 50 AI Coach answers/day'), findsNothing);

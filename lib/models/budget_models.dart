@@ -20,7 +20,7 @@ enum RecurringCadence {
       };
 }
 
-/// Recurring subscription / EMI / bill item tracked alongside Splits in Tab 1.
+/// Recurring bill or subscription in the shared calendar.
 class RecurringBill {
   final String id;
   final String title;
@@ -84,86 +84,6 @@ class RecurringBill {
       isAutoReminder: map['isAutoReminder'] != false,
     );
   }
-}
-
-/// User's monthly budget target + optional per-category spending caps.
-class BudgetConfig {
-  final int monthlyLimitPaise;
-  final Map<ExpenseCategory, int> categoryCapsPaise;
-
-  const BudgetConfig({
-    this.monthlyLimitPaise = 2000000, // ₹20,000 default
-    this.categoryCapsPaise = const <ExpenseCategory, int>{},
-  });
-
-  BudgetConfig copyWith({
-    int? monthlyLimitPaise,
-    Map<ExpenseCategory, int>? categoryCapsPaise,
-  }) {
-    return BudgetConfig(
-      monthlyLimitPaise: monthlyLimitPaise ?? this.monthlyLimitPaise,
-      categoryCapsPaise: categoryCapsPaise ?? this.categoryCapsPaise,
-    );
-  }
-
-  Map<String, dynamic> toMap() => <String, dynamic>{
-        'monthlyLimitPaise': monthlyLimitPaise,
-        'categoryCapsPaise': <String, int>{
-          for (final entry in categoryCapsPaise.entries)
-            entry.key.name: entry.value,
-        },
-      };
-
-  factory BudgetConfig.fromMap(Map<String, dynamic> map) {
-    final rawCaps = map['categoryCapsPaise'];
-    final caps = <ExpenseCategory, int>{};
-    if (rawCaps is Map) {
-      for (final entry in rawCaps.entries) {
-        final cat = ExpenseCategory.values.where(
-          (c) => c.name == entry.key.toString(),
-        );
-        final val = (entry.value as num?)?.toInt() ?? 0;
-        if (cat.isNotEmpty && val > 0) {
-          caps[cat.first] = val;
-        }
-      }
-    }
-    return BudgetConfig(
-      monthlyLimitPaise:
-          ((map['monthlyLimitPaise'] as num?)?.toInt() ?? 2000000)
-              .clamp(0, 100000000),
-      categoryCapsPaise: caps,
-    );
-  }
-}
-
-/// Forward-looking daily pacing snapshot (AboutMoney-style Safe-to-Spend meter).
-class BudgetPacingSnapshot {
-  final int monthlyLimitPaise;
-  final int spentThisMonthPaise;
-  final int remainingThisMonthPaise;
-  final int safeDailyAllowancePaise;
-  final int idealDailyRatePaise;
-  final int actualDailyRatePaise;
-  final int remainingDaysInMonth;
-  final double progressFraction;
-  final bool isOverPace;
-  final int projectedMonthTotalPaise;
-
-  const BudgetPacingSnapshot({
-    required this.monthlyLimitPaise,
-    required this.spentThisMonthPaise,
-    required this.remainingThisMonthPaise,
-    required this.safeDailyAllowancePaise,
-    required this.idealDailyRatePaise,
-    required this.actualDailyRatePaise,
-    required this.remainingDaysInMonth,
-    required this.progressFraction,
-    required this.isOverPace,
-    required this.projectedMonthTotalPaise,
-  });
-
-  bool get isOverBudget => spentThisMonthPaise > monthlyLimitPaise;
 }
 
 /// Weekly Wrapped story snapshot generated from real ledger entries.

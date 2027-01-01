@@ -225,15 +225,11 @@ class AuthService {
 
   Future<void> _syncLookupMirrors(AppUser user) async {
     try {
-      final cleanUpi = (user.upiId != null && user.upiId!.trim().isNotEmpty)
-          ? user.upiId!.trim()
-          : null;
       final batch = _firestore.batch();
       batch.set(_usersPublicRef.doc(user.uid), {
         'uid': user.uid,
         'displayName': user.displayName,
         'username': user.username,
-        'upiId': cleanUpi,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
       if (user.email.isNotEmpty) {
@@ -241,7 +237,6 @@ class AuthService {
           'uid': user.uid,
           'displayName': user.displayName,
           'username': user.username,
-          'upiId': cleanUpi,
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       }
@@ -250,7 +245,6 @@ class AuthService {
           'uid': user.uid,
           'displayName': user.displayName,
           'username': user.username,
-          'upiId': cleanUpi,
         }, SetOptions(merge: true));
       }
       await batch.commit();
@@ -351,7 +345,7 @@ class AuthService {
     }, SetOptions(merge: true));
   }
 
-  /// Updates editable profile metadata (display name and optional personal UPI ID).
+  /// Keep any legacy payment identifier private and unchanged.
   Future<void> updateProfile({
     required AppUser currentUser,
     required String displayName,
@@ -361,24 +355,8 @@ class AuthService {
     if (trimmedName.isEmpty) {
       throw Exception('Display name cannot be empty.');
     }
-    final cleanedUpi = upiId?.trim();
-    if (cleanedUpi != null &&
-        cleanedUpi.isNotEmpty &&
-        !RegExp(r'^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,}$').hasMatch(cleanedUpi)) {
-      throw Exception('Enter a valid UPI ID (e.g., name@okaxis).');
-    }
-
-    final updateMap = <String, dynamic>{
-      'displayName': trimmedName,
-      'upiId': (cleanedUpi == null || cleanedUpi.isEmpty) ? null : cleanedUpi,
-    };
-
-    await _usersRef
-        .doc(currentUser.uid)
-        .set(updateMap, SetOptions(merge: true));
-    await _syncLookupMirrors(
-      currentUser.copyWith(displayName: trimmedName, upiId: cleanedUpi),
-    );
+    await _usersRef.doc(currentUser.uid).update({'displayName': trimmedName});
+    await _syncLookupMirrors(currentUser.copyWith(displayName: trimmedName));
   }
 
   /// Exports user's profile and expenses as formatted JSON (DPDP / GDPR portability).

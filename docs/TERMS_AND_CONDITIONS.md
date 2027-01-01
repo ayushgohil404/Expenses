@@ -6,6 +6,10 @@ Monetra is a free expense tracker operated by Ayush Gohil in Surat, Gujarat, Ind
 
 Use an account you control. Protect your password and account links. Only submit information and receipts you have permission to use. Your username identifies you to other users. Review it before confirming.
 
+## Shared content
+
+Do not share abusive or illegal content, impersonate anyone, harass others, send spam or post private records without permission. Use Sharing controls in Settings to report people or bills and block unwanted content on this device. We may restrict accounts or remove content after reviewing reports.
+
 ## Expenses and shared bills
 
 Check amounts, dates, currencies and participants before saving. Split participants can see shared records. Agree on balances with them directly. Monetra records expenses and informal balances. Payments take place outside Monetra. A recorded settlement is not proof that money moved.

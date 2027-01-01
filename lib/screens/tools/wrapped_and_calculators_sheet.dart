@@ -1,11 +1,9 @@
-import '../../services/launch_config.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/budget_models.dart';
-import '../../services/budget_service.dart';
 import '../../services/voice_assistant_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/money_utils.dart';
@@ -13,10 +11,9 @@ import '../../widgets/monetra_kit.dart';
 import '../../widgets/motion_primitives.dart';
 
 /// Interactive AboutMoney-inspired Weekly Wrapped story modal with Bunny Voice
-/// narration, Carousel Depth, tabular metrics, Next/Prev steps, and Pro CTA.
+/// narration and a seven-day overview of recorded entries.
 class WeeklyWrappedSheet extends StatefulWidget {
   final WeeklyWrappedSummary summary;
-  final BudgetPacingSnapshot pacing;
   final VoiceAssistantService? voiceService;
   final bool isProUser;
   final VoidCallback? onOpenProPlan;
@@ -24,7 +21,6 @@ class WeeklyWrappedSheet extends StatefulWidget {
   const WeeklyWrappedSheet({
     super.key,
     required this.summary,
-    required this.pacing,
     this.voiceService,
     this.isProUser = false,
     this.onOpenProPlan,
@@ -33,7 +29,6 @@ class WeeklyWrappedSheet extends StatefulWidget {
   static Future<void> show(
     BuildContext context, {
     required WeeklyWrappedSummary summary,
-    required BudgetPacingSnapshot pacing,
     VoiceAssistantService? voiceService,
     bool isProUser = false,
     VoidCallback? onOpenProPlan,
@@ -45,7 +40,6 @@ class WeeklyWrappedSheet extends StatefulWidget {
       showDragHandle: true,
       builder: (_) => WeeklyWrappedSheet(
         summary: summary,
-        pacing: pacing,
         voiceService: voiceService,
         isProUser: isProUser,
         onOpenProPlan: onOpenProPlan,
@@ -84,9 +78,9 @@ class _WeeklyWrappedSheetState extends State<WeeklyWrappedSheet> {
       1 =>
         s.topCategory != null
             ? 'Your top spend category was $topCat at ${MoneyUtils.formatInr(s.topCategoryPaise)}.'
-            : 'No category spikes yet this week. Keep pacing steady!',
+            : 'No category totals to show for these seven days.',
       _ =>
-        'Your safe daily allowance for the rest of the month is ${MoneyUtils.formatInr(widget.pacing.safeDailyAllowancePaise)} per day.',
+        'You recorded ${s.splitCount} shared ${s.splitCount == 1 ? 'entry' : 'entries'} in the last seven days, including settlements.',
     };
   }
 
@@ -142,7 +136,7 @@ class _WeeklyWrappedSheetState extends State<WeeklyWrappedSheet> {
             title: 'Top Category & Peak Day',
             value: widget.summary.topCategory != null
                 ? widget.summary.topCategory!.name.toUpperCase()
-                : 'STEADY',
+                : 'No entries',
             caption: widget.summary.peakDayLabel != null
                 ? 'Peak day: ${widget.summary.peakDayLabel} (${MoneyUtils.formatInr(widget.summary.peakDayPaise)})'
                 : 'Add a few entries to unlock peak day breakdown',
@@ -150,12 +144,10 @@ class _WeeklyWrappedSheetState extends State<WeeklyWrappedSheet> {
             darkCard: false,
           ),
           (
-            title: 'Daily Safe-to-Spend',
-            value:
-                '${MoneyUtils.formatInr(widget.pacing.safeDailyAllowancePaise)} / day',
-            caption:
-                '${widget.pacing.remainingDaysInMonth} days left · ${widget.summary.splitCount} active splits this week',
-            pose: BunnyMascotPose.proVip,
+            title: 'Shared activity',
+            value: '${widget.summary.splitCount} shared ${widget.summary.splitCount == 1 ? 'entry' : 'entries'}',
+            caption: 'Includes recorded settlements from the last seven days',
+            pose: BunnyMascotPose.handleBadge,
             darkCard: true,
           ),
         ];
@@ -344,18 +336,6 @@ class _WeeklyWrappedSheetState extends State<WeeklyWrappedSheet> {
               message: _narrationFor(_pageIndex),
             ),
 
-            if (paidPlansEnabled && !widget.isProUser && widget.onOpenProPlan != null) ...[
-              const SizedBox(height: 12),
-              MonetraProSpotlightRow(
-                title: 'Unlock AI Deep Wrapped in Pro',
-                subtitle: '50/day AI Coach recaps & priority forecasting',
-                onTap: () {
-                  Navigator.pop(context);
-                  widget.onOpenProPlan!();
-                },
-              ),
-            ],
-
             const SizedBox(height: 14),
             FilledButton(
               onPressed: _goNext,
@@ -368,428 +348,6 @@ class _WeeklyWrappedSheetState extends State<WeeklyWrappedSheet> {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Interactive Indian Finance Calculators modal (EMI, SIP, New vs Old Tax Regime)
-/// matching AboutMoney's built-in Wealth & Tax utility toolkit.
-class FinanceCalculatorsSheet extends StatefulWidget {
-  final bool isProUser;
-  final VoidCallback? onOpenProPlan;
-
-  const FinanceCalculatorsSheet({
-    super.key,
-    this.isProUser = false,
-    this.onOpenProPlan,
-  });
-
-  static Future<void> show(
-    BuildContext context, {
-    bool isProUser = false,
-    VoidCallback? onOpenProPlan,
-  }) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => FinanceCalculatorsSheet(
-        isProUser: isProUser,
-        onOpenProPlan: onOpenProPlan,
-      ),
-    );
-  }
-
-  @override
-  State<FinanceCalculatorsSheet> createState() =>
-      _FinanceCalculatorsSheetState();
-}
-
-enum _CalcTab { emi, sip, tax }
-
-class _FinanceCalculatorsSheetState extends State<FinanceCalculatorsSheet> {
-  _CalcTab _tab = _CalcTab.emi;
-
-  double _emiPrincipal = 500000;
-  double _emiRate = 10.5;
-  int _emiMonths = 36;
-
-  double _sipMonthly = 10000;
-  double _sipRate = 12.0;
-  int _sipYears = 10;
-
-  int _annualIncome = 1500000;
-  int _oldDeductions = 200000;
-  int _monthlyNetIncome = 6000;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTheme.tokensOf(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const MonetraLogoMark(size: 30),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Smart Calculators',
-                    style: TextStyle(
-                      color: tokens.textPrimary,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.4,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            MonetraPillSegment<_CalcTab>(
-              value: _tab,
-              options: [
-                const (value: _CalcTab.emi, label: 'Loan EMI'),
-                const (value: _CalcTab.sip, label: 'SIP Wealth'),
-                (
-                  value: _CalcTab.tax,
-                  label: MoneyUtils.isInrActive
-                      ? 'Tax Regime'
-                      : '50/30/20 Plan',
-                ),
-              ],
-              onChanged: (next) => setState(() => _tab = next),
-            ),
-            const SizedBox(height: 16),
-
-            DirectionalSlideSwitcher(
-              orderIndex: _tab.index,
-              child: KeyedSubtree(
-                key: ValueKey(_tab),
-                child: _tab == _CalcTab.emi
-                    ? _buildEmiSection(tokens, isDark)
-                    : (_tab == _CalcTab.sip
-                          ? _buildSipSection(tokens, isDark)
-                          : _buildTaxSection(tokens, isDark)),
-              ),
-            ),
-
-            if (paidPlansEnabled && !widget.isProUser && widget.onOpenProPlan != null) ...[
-              const SizedBox(height: 14),
-              MonetraProSpotlightRow(
-                title: 'Ask Bunny AI Coach about taxes & loans',
-                subtitle: 'Get 50 personalized daily Q&As in Monetra Pro',
-                onTap: () {
-                  Navigator.pop(context);
-                  widget.onOpenProPlan!();
-                },
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmiSection(MonetraColors tokens, bool isDark) {
-    final monthlyEmi = BudgetService.calculateMonthlyEmiInr(
-      principalInr: _emiPrincipal,
-      annualRatePercent: _emiRate,
-      tenureMonths: _emiMonths,
-    );
-    final totalPayable = monthlyEmi * _emiMonths;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _ResultBanner(
-          label: 'Estimated Monthly EMI',
-          primaryValue: MoneyUtils.formatInr(monthlyEmi * 100),
-          secondaryValue:
-              'Total payable: ${MoneyUtils.formatInr(totalPayable * 100)} across $_emiMonths months',
-          tokens: tokens,
-        ),
-        const SizedBox(height: 14),
-        _SliderRow(
-          label:
-              'Loan Principal: ${MoneyUtils.formatInr(_emiPrincipal.round() * 100)}',
-          value: _emiPrincipal,
-          min: 50000,
-          max: 5000000,
-          divisions: 99,
-          onChanged: (v) => setState(() => _emiPrincipal = v),
-          tokens: tokens,
-        ),
-        _SliderRow(
-          label: 'Interest Rate: ${_emiRate.toStringAsFixed(1)}% p.a.',
-          value: _emiRate,
-          min: 5.0,
-          max: 24.0,
-          divisions: 38,
-          onChanged: (v) => setState(() => _emiRate = v),
-          tokens: tokens,
-        ),
-        _SliderRow(
-          label: 'Tenure: $_emiMonths months',
-          value: _emiMonths.toDouble(),
-          min: 6,
-          max: 120,
-          divisions: 19,
-          onChanged: (v) => setState(() => _emiMonths = v.round()),
-          tokens: tokens,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSipSection(MonetraColors tokens, bool isDark) {
-    final res = BudgetService.calculateSipInr(
-      monthlyDepositInr: _sipMonthly,
-      annualReturnPercent: _sipRate,
-      years: _sipYears,
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _ResultBanner(
-          label: 'Projected Future Value',
-          primaryValue: MoneyUtils.formatInr(res.futureValueInr * 100),
-          secondaryValue:
-              'Invested: ${MoneyUtils.formatInr(res.investedInr * 100)} · Est. gains: ${MoneyUtils.formatInr((res.futureValueInr - res.investedInr) * 100)}',
-          tokens: tokens,
-        ),
-        const SizedBox(height: 14),
-        _SliderRow(
-          label:
-              'Monthly SIP: ${MoneyUtils.formatInr(_sipMonthly.round() * 100)}',
-          value: _sipMonthly,
-          min: 1000,
-          max: 100000,
-          divisions: 99,
-          onChanged: (v) => setState(() => _sipMonthly = v),
-          tokens: tokens,
-        ),
-        _SliderRow(
-          label: 'Expected Return: ${_sipRate.toStringAsFixed(1)}% p.a.',
-          value: _sipRate,
-          min: 6.0,
-          max: 20.0,
-          divisions: 28,
-          onChanged: (v) => setState(() => _sipRate = v),
-          tokens: tokens,
-        ),
-        _SliderRow(
-          label: 'Investment Horizon: $_sipYears years',
-          value: _sipYears.toDouble(),
-          min: 1,
-          max: 30,
-          divisions: 29,
-          onChanged: (v) => setState(() => _sipYears = v.round()),
-          tokens: tokens,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTaxSection(MonetraColors tokens, bool isDark) {
-    if (!MoneyUtils.isInrActive) {
-      return _buildGlobalBudgetPlanSection(tokens, isDark);
-    }
-
-    final cmp = BudgetService.compareIndiaIncomeTax(
-      annualIncomeInr: _annualIncome,
-      oldRegimeDeductionsInr: _oldDeductions,
-    );
-    final newSaves = cmp.newRegimeTaxInr <= cmp.oldRegimeTaxInr;
-    final savingsInr = (cmp.newRegimeTaxInr - cmp.oldRegimeTaxInr).abs();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _ResultBanner(
-          label: newSaves
-              ? 'New Regime Recommended (FY 25-26)'
-              : 'Old Regime Recommended',
-          primaryValue: 'Save ${MoneyUtils.formatInr(savingsInr * 100)} / yr',
-          secondaryValue:
-              'New: ${MoneyUtils.formatInr(cmp.newRegimeTaxInr * 100)} vs Old: ${MoneyUtils.formatInr(cmp.oldRegimeTaxInr * 100)} (incl. 4% cess)',
-          tokens: tokens,
-        ),
-        const SizedBox(height: 14),
-        _SliderRow(
-          label: 'Annual Income: ${MoneyUtils.formatInr(_annualIncome * 100)}',
-          value: _annualIncome.toDouble(),
-          min: 500000,
-          max: 5000000,
-          divisions: 45,
-          onChanged: (v) => setState(() => _annualIncome = v.round()),
-          tokens: tokens,
-        ),
-        _SliderRow(
-          label:
-              'Old Regime 80C/HRA Deductions: ${MoneyUtils.formatInr(_oldDeductions * 100)}',
-          value: _oldDeductions.toDouble(),
-          min: 0,
-          max: 500000,
-          divisions: 20,
-          onChanged: (v) => setState(() => _oldDeductions = v.round()),
-          tokens: tokens,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildGlobalBudgetPlanSection(MonetraColors tokens, bool isDark) {
-    final unitFactor = MoneyUtils.activeCurrency.value.decimalDigits == 0
-        ? 1
-        : 100;
-    final incomeUnits = MoneyUtils.activeCurrency.value.code == 'JPY'
-        ? _monthlyNetIncome * 100
-        : _monthlyNetIncome;
-    final needs = (incomeUnits * 0.50).round();
-    final wants = (incomeUnits * 0.30).round();
-    final savings = incomeUnits - needs - wants;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _ResultBanner(
-          label: '50 / 30 / 20 Monthly Budget Split',
-          primaryValue:
-              'Save ${MoneyUtils.formatAmount(savings * unitFactor)} / mo',
-          secondaryValue:
-              'Needs (50%): ${MoneyUtils.formatAmount(needs * unitFactor)} · Wants (30%): ${MoneyUtils.formatAmount(wants * unitFactor)}',
-          tokens: tokens,
-        ),
-        const SizedBox(height: 14),
-        _SliderRow(
-          label:
-              'Monthly Take-Home (${MoneyUtils.currencyCode}): ${MoneyUtils.formatAmount(incomeUnits * unitFactor)}',
-          value: _monthlyNetIncome.toDouble(),
-          min: 1000,
-          max: 50000,
-          divisions: 49,
-          onChanged: (v) => setState(() => _monthlyNetIncome = v.round()),
-          tokens: tokens,
-        ),
-      ],
-    );
-  }
-}
-
-class _ResultBanner extends StatelessWidget {
-  final String label;
-  final String primaryValue;
-  final String secondaryValue;
-  final MonetraColors tokens;
-
-  const _ResultBanner({
-    required this.label,
-    required this.primaryValue,
-    required this.secondaryValue,
-    required this.tokens,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: tokens.obsidian,
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: Color(0xFF93C5FD),
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              primaryValue,
-              style: AppTheme.tabular(
-                const TextStyle(
-                  color: Colors.white,
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.7,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            secondaryValue,
-            style: AppTheme.tabular(
-              const TextStyle(color: Color(0xFFA8B0C2), fontSize: 12.5),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SliderRow extends StatelessWidget {
-  final String label;
-  final double value;
-  final double min;
-  final double max;
-  final int divisions;
-  final ValueChanged<double> onChanged;
-  final MonetraColors tokens;
-
-  const _SliderRow({
-    required this.label,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.divisions,
-    required this.onChanged,
-    required this.tokens,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: AppTheme.tabular(
-            TextStyle(
-              color: tokens.textPrimary,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        Slider(
-          value: value.clamp(min, max),
-          min: min,
-          max: max,
-          divisions: divisions,
-          activeColor: tokens.cobalt,
-          onChanged: onChanged,
-        ),
-      ],
     );
   }
 }

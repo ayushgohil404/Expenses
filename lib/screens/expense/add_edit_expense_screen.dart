@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../../models/app_user.dart';
 import '../../models/expense.dart';
 import '../../models/expense_draft.dart';
@@ -37,7 +38,8 @@ class AddEditExpenseScreen extends StatefulWidget {
   final Future<AppUser?> Function(
     BuildContext context,
     List<AppUser> alreadySelected,
-  )? onPickFriend;
+  )?
+  onPickFriend;
 
   /// Legacy single-callback receipt uploader (defaults to Gallery).
   final Future<String?> Function()? onAttachReceipt;
@@ -126,8 +128,7 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
 
     _isSplit = existing?.isSplit ?? draft?.isSplit ?? widget.initialIsSplit;
     _category = existing?.category ?? draft?.category ?? ExpenseCategory.food;
-    _expenseDate =
-        existing?.createdAt ?? draft?.expenseDate ?? DateTime.now();
+    _expenseDate = existing?.createdAt ?? draft?.expenseDate ?? DateTime.now();
     _receiptUrl = existing?.receiptUrl ?? draft?.receiptUrl;
     _unmatchedHints = List<String>.from(
       draft?.unmatchedParticipantNames ?? const [],
@@ -187,10 +188,12 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
       }
 
       final values = [for (final uid in uids) existing.sharePaiseFor(uid)];
-      final minShare =
-          values.isEmpty ? 0 : values.reduce((a, b) => a < b ? a : b);
-      final maxShare =
-          values.isEmpty ? 0 : values.reduce((a, b) => a > b ? a : b);
+      final minShare = values.isEmpty
+          ? 0
+          : values.reduce((a, b) => a < b ? a : b);
+      final maxShare = values.isEmpty
+          ? 0
+          : values.reduce((a, b) => a > b ? a : b);
       final looksEqual = (maxShare - minShare) <= 1 && minShare > 0;
 
       if (existing.splitMode == SplitMode.parts && looksEqual) {
@@ -208,9 +211,7 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
     _splitMode = draft?.splitMode ?? SplitMode.parts;
     if (draft?.splitInputs != null &&
         uids.every((id) => draft!.splitInputs!.containsKey(id))) {
-      _splitInputs = {
-        for (final uid in uids) uid: draft!.splitInputs![uid]!,
-      };
+      _splitInputs = {for (final uid in uids) uid: draft!.splitInputs![uid]!};
     } else {
       _splitInputs = _defaultsForMode(_splitMode, uids);
     }
@@ -270,9 +271,7 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
     setState(() {
       _markDirty();
       _participants = [..._participants, picked!];
-      _unmatchedHints.removeWhere(
-        (hint) => picked!.matchesFriendSearch(hint),
-      );
+      _unmatchedHints.removeWhere((hint) => picked!.matchesFriendSearch(hint));
       final uids = _participants.map((u) => u.uid).toList();
       if (_splitMode == SplitMode.parts) {
         _splitInputs = {..._splitInputs, picked.uid: 1.0};
@@ -374,6 +373,27 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
       return;
     }
 
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Upload a receipt?'),
+        scrollable: true,
+        content: const Text(
+          'Cloudinary stores the photo. Anyone with the link can view it, including people on this bill. Removing the link does not erase the hosted file. Avoid private details.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Choose photo'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
     unawaited(HapticFeedback.lightImpact());
     setState(() {
       _isUploadingReceipt = true;
@@ -393,11 +413,12 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
       }
     } catch (error) {
       if (!mounted) return;
-      final msg =
-          error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '').trim();
+      final msg = error
+          .toString()
+          .replaceFirst(RegExp(r'^Exception:\s*'), '')
+          .trim();
       setState(() {
-        _actionError =
-            msg.isNotEmpty ? msg : 'Could not upload receipt photo.';
+        _actionError = msg.isNotEmpty ? msg : 'Could not upload receipt photo.';
       });
     } finally {
       if (mounted) {
@@ -448,8 +469,9 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
   Future<void> _saveExpense() async {
     if (_isBusy) return;
 
-    final amountPaiseParsed =
-        MoneyUtils.parseRupeesToPaise(_amountController.text);
+    final amountPaiseParsed = MoneyUtils.parseRupeesToPaise(
+      _amountController.text,
+    );
     final amountValid = amountPaiseParsed != null && amountPaiseParsed > 0;
     final titleValid = _titleController.text.trim().isNotEmpty;
 
@@ -511,9 +533,8 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
       savedSplitInputs = Map<String, double>.from(_splitInputs);
     }
 
-    final expenseId = widget.existingExpense?.id ??
-        widget.generateExpenseId?.call() ??
-        '';
+    final expenseId =
+        widget.existingExpense?.id ?? widget.generateExpenseId?.call() ?? '';
 
     final expense = Expense(
       id: expenseId,
@@ -553,11 +574,14 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
       Navigator.pop(context, ExpenseFormResult.saved(expense));
     } catch (error) {
       if (!mounted) return;
-      final msg =
-          error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '').trim();
+      final msg = error
+          .toString()
+          .replaceFirst(RegExp(r'^Exception:\s*'), '')
+          .trim();
       setState(() {
-        _actionError =
-            msg.isNotEmpty ? msg : 'Could not save expense. Please try again.';
+        _actionError = msg.isNotEmpty
+            ? msg
+            : 'Could not save expense. Please try again.';
       });
     } finally {
       if (mounted) {
@@ -588,8 +612,10 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
       Navigator.pop(context, ExpenseFormResult.deleted(existing.id));
     } catch (error) {
       if (!mounted) return;
-      final msg =
-          error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '').trim();
+      final msg = error
+          .toString()
+          .replaceFirst(RegExp(r'^Exception:\s*'), '')
+          .trim();
       setState(() {
         _actionError = msg.isNotEmpty
             ? msg
@@ -718,8 +744,7 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
     );
 
     final focalBg = isDark ? tokens.obsidianSurface : tokens.obsidian;
-    final focalBorder =
-        isDark ? tokens.hairline : tokens.obsidianSurface;
+    final focalBorder = isDark ? tokens.hairline : tokens.obsidianSurface;
 
     return PopScope(
       canPop: !_hasUnsavedChanges && !_isBusy,
@@ -929,8 +954,9 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                                   borderRadius: BorderRadius.circular(999),
                                   onTap: _isBusy ? null : _pickDate,
                                   child: Container(
-                                    constraints:
-                                        const BoxConstraints(minHeight: 48),
+                                    constraints: const BoxConstraints(
+                                      minHeight: 48,
+                                    ),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
                                       vertical: 8,
@@ -973,7 +999,8 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                           ),
                           const SizedBox(height: 10),
                           Semantics(
-                            label: 'Amount in ${MoneyUtils.activeCurrency.value.name}, required',
+                            label:
+                                'Amount in ${MoneyUtils.activeCurrency.value.name}, required',
                             child: TextFormField(
                               key: _amountFieldKey,
                               controller: _amountController,
@@ -982,8 +1009,8 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                               cursorColor: tokens.cobaltLight,
                               keyboardType:
                                   const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
+                                    decimal: true,
+                                  ),
                               inputFormatters: [
                                 FilteringTextInputFormatter.allow(
                                   RegExp(r'^\d{0,8}(\.\d{0,2})?'),
@@ -1008,7 +1035,8 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                                 contentPadding: const EdgeInsets.symmetric(
                                   vertical: 4,
                                 ),
-                                prefixText: '${MoneyUtils.currencySymbol.trim()} ',
+                                prefixText:
+                                    '${MoneyUtils.currencySymbol.trim()} ',
                                 prefixStyle: AppTheme.tabular(
                                   TextStyle(
                                     color: tokens.cobaltLight,
@@ -1032,8 +1060,8 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                                 ),
                                 helperText:
                                     _isFromAi && _amountController.text.isEmpty
-                                        ? 'AI could not detect the amount — please enter it'
-                                        : null,
+                                    ? 'AI could not detect the amount — please enter it'
+                                    : null,
                                 helperStyle: const TextStyle(
                                   color: Color(0xFFA1A8B8),
                                   fontSize: 12.5,
@@ -1048,18 +1076,19 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                                         .map((u) => u.uid)
                                         .toList();
                                     if (!_isEditing) {
-                                      _splitInputs = SplitCalculator
-                                          .defaultAmountsInRupees(
-                                        totalPaise: _currentTotalPaise,
-                                        participantIds: uids,
-                                      );
+                                      _splitInputs =
+                                          SplitCalculator.defaultAmountsInRupees(
+                                            totalPaise: _currentTotalPaise,
+                                            participantIds: uids,
+                                          );
                                     }
                                   }
                                 });
                               },
                               validator: (value) {
-                                final paise =
-                                    MoneyUtils.parseRupeesToPaise(value ?? '');
+                                final paise = MoneyUtils.parseRupeesToPaise(
+                                  value ?? '',
+                                );
                                 if (paise == null || paise <= 0) {
                                   return 'Enter a valid amount greater than ${MoneyUtils.currencySymbol.trim()}0';
                                 }
@@ -1141,7 +1170,8 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: ExpenseCategory.values.map((category) {
-                          final label = category.name[0].toUpperCase() +
+                          final label =
+                              category.name[0].toUpperCase() +
                               category.name.substring(1);
                           final selected = _category == category;
                           return Padding(
@@ -1168,8 +1198,9 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                                       ? Duration.zero
                                       : const Duration(milliseconds: 180),
                                   curve: MotionSprings.easeOutExpo,
-                                  constraints:
-                                      const BoxConstraints(minHeight: 48),
+                                  constraints: const BoxConstraints(
+                                    minHeight: 48,
+                                  ),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 14,
                                     vertical: 10,
@@ -1221,177 +1252,184 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                     ),
                     const SizedBox(height: 20),
 
-                    // Clean Camera / Gallery Receipt Uploader Strip
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: tokens.surface,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: tokens.hairline),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              ExcludeSemantics(
-                                child: Icon(
-                                  Icons.receipt_long_outlined,
-                                  size: 19,
-                                  color: tokens.cobalt,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  _receiptUrl == null
-                                      ? 'Receipt Photo'
-                                      : 'Receipt Attached',
-                                  style: TextStyle(
-                                    color: tokens.textPrimary,
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
+                    if (_receiptUrl != null ||
+                        widget.onAttachReceipt != null ||
+                        widget.onAttachReceiptWithSource != null)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: tokens.surface,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: tokens.hairline),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.receipt_long_outlined,
+                                    size: 19,
+                                    color: tokens.cobalt,
                                   ),
                                 ),
-                              ),
-                              if (_isUploadingReceipt)
-                                const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _receiptUrl == null
+                                        ? 'Receipt Photo'
+                                        : 'Receipt Attached',
+                                    style: TextStyle(
+                                      color: tokens.textPrimary,
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
-                                )
-                              else if (_receiptUrl != null)
-                                IconButton(
-                                  icon: const Icon(Icons.close_rounded),
-                                  tooltip: 'Remove receipt',
-                                  constraints: const BoxConstraints(
-                                    minWidth: 48,
-                                    minHeight: 48,
-                                  ),
-                                  onPressed: _isBusy
-                                      ? null
-                                      : () => setState(() {
+                                ),
+                                if (_isUploadingReceipt)
+                                  const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                else if (_receiptUrl != null)
+                                  IconButton(
+                                    icon: const Icon(Icons.close_rounded),
+                                    tooltip: 'Remove receipt',
+                                    constraints: const BoxConstraints(
+                                      minWidth: 48,
+                                      minHeight: 48,
+                                    ),
+                                    onPressed: _isBusy
+                                        ? null
+                                        : () => setState(() {
                                             _markDirty();
                                             _receiptUrl = null;
                                           }),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 8,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: (_isUploadingReceipt || _isBusy)
-                                    ? null
-                                    : () => _attachReceiptFromSource(
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: (_isUploadingReceipt || _isBusy)
+                                      ? null
+                                      : () => _attachReceiptFromSource(
                                           ImageSource.camera,
                                         ),
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(120, 46),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(120, 46),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.photo_camera_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Camera'),
                                 ),
-                                icon: const Icon(
-                                  Icons.photo_camera_outlined,
-                                  size: 18,
-                                ),
-                                label: const Text('Camera'),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: (_isUploadingReceipt || _isBusy)
-                                    ? null
-                                    : () => _attachReceiptFromSource(
+                                OutlinedButton.icon(
+                                  onPressed: (_isUploadingReceipt || _isBusy)
+                                      ? null
+                                      : () => _attachReceiptFromSource(
                                           ImageSource.gallery,
                                         ),
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(120, 46),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(120, 46),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.photo_library_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Gallery'),
                                 ),
-                                icon: const Icon(
-                                  Icons.photo_library_outlined,
-                                  size: 18,
-                                ),
-                                label: const Text('Gallery'),
-                              ),
-                            ],
-                          ),
-                          if (_receiptUrl != null) ...[
-                            const SizedBox(height: 12),
-                            InkWell(
-                              onTap: _openFullScreenReceipt,
-                              borderRadius: BorderRadius.circular(14),
-                              child: Stack(
-                                alignment: Alignment.bottomRight,
-                                children: [
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(14),
-                                    child: Image.network(
-                                      _receiptUrl!,
-                                      height: 148,
-                                      width: double.infinity,
-                                      fit: BoxFit.contain,
-                                      semanticLabel:
-                                          'Attached expense receipt photo. Tap to view full screen.',
-                                      loadingBuilder:
-                                          (context, child, progress) {
-                                        if (progress == null) return child;
-                                        return const SizedBox(
-                                          height: 148,
-                                          child: Center(
-                                            child: CircularProgressIndicator(),
-                                          ),
-                                        );
-                                      },
-                                      errorBuilder: (_, _, _) => Padding(
-                                        padding: const EdgeInsets.all(14),
-                                        child: Text(
-                                          'Receipt attached (preview unavailable offline)',
-                                          style: TextStyle(
-                                            color: tokens.textSecondary,
+                              ],
+                            ),
+                            if (_receiptUrl != null) ...[
+                              const SizedBox(height: 12),
+                              InkWell(
+                                onTap: _openFullScreenReceipt,
+                                borderRadius: BorderRadius.circular(14),
+                                child: Stack(
+                                  alignment: Alignment.bottomRight,
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(14),
+                                      child: Image.network(
+                                        _receiptUrl!,
+                                        height: 148,
+                                        width: double.infinity,
+                                        fit: BoxFit.contain,
+                                        semanticLabel: 'Attached expense receipt photo. Tap to view full screen.',
+                                        loadingBuilder:
+                                            (context, child, progress) {
+                                              if (progress == null) {
+                                                return child;
+                                              }
+                                              return const SizedBox(
+                                                height: 148,
+                                                child: Center(
+                                                  child:
+                                                      CircularProgressIndicator(),
+                                                ),
+                                              );
+                                            },
+                                        errorBuilder: (_, _, _) => Padding(
+                                          padding: const EdgeInsets.all(14),
+                                          child: Text(
+                                            'Receipt attached (preview unavailable offline)',
+                                            style: TextStyle(
+                                              color: tokens.textSecondary,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                  Container(
-                                    margin: const EdgeInsets.all(10),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: tokens.obsidian
-                                          .withValues(alpha: 0.85),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.zoom_in_rounded,
-                                          size: 14,
-                                          color: Colors.white,
+                                    Container(
+                                      margin: const EdgeInsets.all(10),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: tokens.obsidian.withValues(
+                                          alpha: 0.85,
                                         ),
-                                        SizedBox(width: 4),
-                                        Text(
-                                          'Zoom',
-                                          style: TextStyle(
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.zoom_in_rounded,
+                                            size: 14,
                                             color: Colors.white,
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w600,
                                           ),
-                                        ),
-                                      ],
+                                          SizedBox(width: 4),
+                                          Text(
+                                            'Zoom',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
 
                     // Split Details Section
                     SafeAnimatedSize(
@@ -1405,10 +1443,7 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                         switchInCurve: Curves.easeOutCubic,
                         switchOutCurve: Curves.easeInCubic,
                         child: !_isSplit
-                            ? const SizedBox(
-                                width: double.infinity,
-                                height: 0,
-                              )
+                            ? const SizedBox(width: double.infinity, height: 0)
                             : Column(
                                 key: const ValueKey('split_section_visible'),
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1479,8 +1514,9 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                                         ),
                                         decoration: BoxDecoration(
                                           color: tokens.surface,
-                                          borderRadius:
-                                              BorderRadius.circular(999),
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
                                           border: Border.all(
                                             color: tokens.hairline,
                                           ),
@@ -1532,14 +1568,14 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                                                 padding: EdgeInsets.zero,
                                                 constraints:
                                                     const BoxConstraints(
-                                                  minWidth: 36,
-                                                  minHeight: 36,
-                                                ),
+                                                      minWidth: 36,
+                                                      minHeight: 36,
+                                                    ),
                                                 onPressed: _isBusy
                                                     ? null
                                                     : () => _removeParticipant(
-                                                          user,
-                                                        ),
+                                                        user,
+                                                      ),
                                               ),
                                             ],
                                           ],
@@ -1570,14 +1606,14 @@ class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
                                             user.uid == widget.currentUser.uid;
                                         final selected = _paidByUid == user.uid;
                                         return InkWell(
-                                          borderRadius:
-                                              BorderRadius.circular(999),
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
                                           onTap: _isBusy
                                               ? null
                                               : () {
                                                   unawaited(
-                                                    HapticFeedback
-                                                        .selectionClick(),
+                                                    HapticFeedback.selectionClick(),
                                                   );
                                                   setState(() {
                                                     _markDirty();
@@ -1746,9 +1782,7 @@ class _ModePillSegment extends StatelessWidget {
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(999),
                 border: selected
-                    ? Border.all(
-                        color: tokens.cobalt.withValues(alpha: 0.4),
-                      )
+                    ? Border.all(color: tokens.cobalt.withValues(alpha: 0.4))
                     : null,
               ),
               alignment: Alignment.center,
@@ -1761,9 +1795,7 @@ class _ModePillSegment extends StatelessWidget {
                       child: Icon(
                         icon,
                         size: 17,
-                        color: selected
-                            ? tokens.cobalt
-                            : tokens.textSecondary,
+                        color: selected ? tokens.cobalt : tokens.textSecondary,
                       ),
                     ),
                     const SizedBox(width: 7),
@@ -1773,8 +1805,9 @@ class _ModePillSegment extends StatelessWidget {
                         color: selected
                             ? tokens.textPrimary
                             : tokens.textSecondary,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w600,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w600,
                         fontSize: 14,
                         letterSpacing: -0.15,
                       ),
@@ -1802,11 +1835,7 @@ class _ModePillSegment extends StatelessWidget {
             label: 'Personal',
             icon: Icons.account_balance_wallet_outlined,
           ),
-          buildOption(
-            value: true,
-            label: 'Split',
-            icon: Icons.group_outlined,
-          ),
+          buildOption(value: true, label: 'Split', icon: Icons.group_outlined),
         ],
       ),
     );
