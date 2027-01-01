@@ -24,6 +24,7 @@ import 'screens/expense/ai_coach_sheet.dart';
 import 'screens/expense/itemized_bill_sheet.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/onboarding/onboarding_guide_screen.dart';
+import 'screens/settings/expense_import_screen.dart';
 import 'screens/settings/settings_screen.dart';
 import 'screens/settings/sharing_controls.dart';
 import 'screens/split/friend_picker_sheet.dart';
@@ -951,6 +952,10 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
     widget.shareToTrackService.clearPending();
     Future<void>? editor;
     try {
+      if (payload.isExport) {
+        await _openImport(sharedText: payload.sharedText ?? '');
+        return;
+      }
       await SharedReceiptAutoSheet.show(
         context,
         payload: payload,
@@ -1209,6 +1214,26 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
     }
   }
 
+  Future<void> _openImport({String? sharedText}) async {
+    if (!mounted) return;
+    final uid = widget.user.uid;
+    await Navigator.push(
+      context,
+      SmoothPageRoute(
+        builder: (_) => ExpenseImportScreen(
+          uid: uid,
+          sharedText: sharedText,
+          onSave: (preview) async {
+            if (!mounted || widget.user.uid != uid) {
+              throw StateError('Sign in to your account again.');
+            }
+            return widget.expenseService.importPersonalExpenses(preview, uid);
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _openSettings() async {
     if (!mounted) return;
     final savedReminder = await widget.notificationService
@@ -1220,6 +1245,7 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
       SmoothPageRoute(
         builder: (_) => SettingsScreen(
           onSharingControls: _openSharing,
+          onImportExpenses: () => unawaited(_openImport()),
           onSetPassword: widget.authService.canSetGooglePassword
               ? (email, password) => widget.authService.setGooglePassword(
                   widget.user.uid,

@@ -102,6 +102,37 @@ async function main(){
     shares:{mapValue:{fields:{[uid]:{integerValue:'24900'}}}},isSettlement:{booleanValue:false}
   }});
   await request(again.idToken,'/expenses/'+solo.id);
+  const importedId = 'import_test_' + run;
+  const importFields = {...(await solo.get()).data(), id:importedId, createdByUid:uid,
+    createdAt:Date.UTC(2025,0,1)};
+  const filter = {structuredQuery:{
+    from:[{collectionId:'expenses'}],
+    where:{fieldFilter:{field:{fieldPath:'participantIds'},op:'ARRAY_CONTAINS',value:str(uid)}}
+  }};
+  async function importedRows() {
+    const result = await fetch(base+':runQuery',{
+      method:'POST',headers:{Authorization:'Bearer '+again.idToken,'content-type':'application/json'},
+      body:JSON.stringify(filter)
+    });
+    assert.equal(result.status,200,await result.clone().text());
+    return (await result.json()).filter(row=>row.document?.name.endsWith('/'+importedId)).length;
+  }
+  assert.equal(await importedRows(),0);
+  await request(again.idToken,':commit','POST',{writes:[{
+    update:{name:resource+'expenses/'+importedId,fields:{
+      id:str(importFields.id),title:str(importFields.title),
+      totalPaise:{integerValue:String(importFields.totalPaise)},category:str(importFields.category),
+      createdAt:{integerValue:String(importFields.createdAt)},receiptUrl:{nullValue:null},
+      isSplit:{booleanValue:false},paidByUid:str(uid),createdByUid:str(uid),splitMode:{nullValue:null},
+      participantIds:{arrayValue:{values:[str(uid)]}},
+      shares:{mapValue:{fields:{[uid]:{integerValue:String(importFields.totalPaise)}}}},
+      isSettlement:{booleanValue:false}
+    }},updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]
+  }]});
+  assert.equal(await importedRows(),1);
+  await request(other.idToken,'/expenses/'+importedId,'GET',undefined,403);
+  console.log('Historical import writes and duplicate lookup passed');
+
   await request(other.idToken,'/expenses/'+solo.id,'GET',undefined,403);
   console.log('Private expense save, reload and access checks passed');
   const ai=require('../hosting/api/ai');

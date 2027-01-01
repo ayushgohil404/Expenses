@@ -49,6 +49,9 @@
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/plain"/>
+                <data android:mimeType="text/csv"/>
+                <data android:mimeType="text/tab-separated-values"/>
+                <data android:mimeType="application/json"/>
             </intent-filter>
             <!-- Static app shortcuts (long-press app icon -> Add Personal / Add Split) -->
             <meta-data

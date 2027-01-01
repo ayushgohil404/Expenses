@@ -1,0 +1,103 @@
+import 'dart:convert';
+
+import 'package:expenses/models/expense.dart';
+import 'package:expenses/screens/settings/expense_import_screen.dart';
+import 'package:expenses/services/expense_import.dart';
+import 'package:expenses/utils/money_utils.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  ExpenseImport read(String input) =>
+      ExpenseImport.read(input, uid: 'owner', currency: AppCurrency.inr);
+
+  const csv =
+      '\uFEFFDate,Description,Amount,Category,Currency,Type\r\n'
+      '2025-02-01,"Cafe, ""corner""",35.20,Dining,INR,Expense\r\n'
+      '2025-02-02,Bus,-20,Transport,INR,Debit\r\n'
+      '2025-02-03,Salary,5000,,INR,Income\r\n'
+      '2025-02-03,Snacks,3.75,,USD,Expense\r\n'
+      '2025-02-30,Groceries,99,,INR,Expense';
+
+  test(
+    'Reads quoted CSV and keeps only valid expenses in the selected currency',
+    () {
+      final result = read(csv);
+      expect(result.entries.map((entry) => entry.title), [
+        'Cafe, "corner"',
+        'Bus',
+      ]);
+      expect(result.entries.map((entry) => entry.totalPaise), [3520, 2000]);
+      expect(result.entries.map((entry) => entry.category), [
+        ExpenseCategory.food,
+        ExpenseCategory.travel,
+      ]);
+      expect(result.skipped.values, [1, 1, 1]);
+      expect(
+        result.entries.every((entry) => entry.participantIds.single == 'owner'),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'Stable IDs preserve two identical purchases and prevent reimporting them',
+    () {
+      const input = 'Date;Title;Amount\n2025-02-01;Bus;30\n2025-02-01;Bus;30';
+      final ids = read(input).entries.map((entry) => entry.id).toList();
+      expect(ids.toSet(), hasLength(2));
+      expect(read(input).entries.map((entry) => entry.id), ids);
+    },
+  );
+
+  test('Monetra backup restoration excludes shared bills and strips hosted receipt links', () {
+    final rows = read(csv).entries.map((entry) => entry.toMap()).toList();
+    rows.first['receiptUrl'] = 'https://example.invalid/photo';
+    rows.last['isSplit'] = true;
+    final backup = read(
+      jsonEncode({
+        'profile': {'uid': 'owner'},
+        'currency': 'INR',
+        'expenses': rows,
+      }),
+    );
+    expect(backup.entries.single.receiptUrl, isNull);
+    expect(backup.originalIds.values.single, rows.first['id']);
+    expect(backup.skipped.values.single, 1);
+  });
+
+  test('Rejects malformed CSV and unexpected exports', () {
+    expect(
+      () => read('Date,Description,Amount\n2025-02-01,"unterminated,20'),
+      throwsFormatException,
+    );
+    expect(() => read('{"records":[]}'), throwsFormatException);
+    expect(() => read('Title,Amount\nCoffee,20'), throwsFormatException);
+  });
+
+  testWidgets(
+    'Shared CSV shows a preview before writing, then confirms the total',
+    (tester) async {
+      var writes = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ExpenseImportScreen(
+            uid: 'owner',
+            sharedText: 'Date,Title,Amount\n2025-02-01,Bus,30',
+            onSave: (preview) async {
+              writes++;
+              expect(preview.entries.single.totalPaise, 3000);
+              return 1;
+            },
+          ),
+        ),
+      );
+      expect(find.text('Bus'), findsOneWidget);
+      expect(writes, 0);
+      await tester.tap(find.text('Import 1 expense'));
+      await tester.pumpAndSettle();
+      expect(writes, 1);
+      expect(find.textContaining('Imported 1 expense.'), findsOneWidget);
+    },
+  );
+}

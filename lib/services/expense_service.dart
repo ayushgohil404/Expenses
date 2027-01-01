@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/expense.dart';
 import '../utils/money_utils.dart';
+import 'expense_import.dart';
 
 /// Handles all Firestore read, write, and delete operations for unified expenses,
 /// plus owner-safe auto-friending links on shared splits.
@@ -140,6 +141,31 @@ class ExpenseService {
     }
 
     await batch.commit();
+  }
+
+  /// Reuse stable import IDs and leave any existing records untouched.
+  Future<int> importPersonalExpenses(ExpenseImport preview, String uid) async {
+    final existing = <String>{};
+    final saved = await _expensesRef
+        .where('participantIds', arrayContains: uid)
+        .get(const GetOptions(source: Source.server));
+    existing.addAll(saved.docs.map((doc) => doc.id));
+
+    final batch = _firestore.batch();
+    var count = 0;
+    for (final expense in preview.entries) {
+      if (existing.contains(expense.id) ||
+          existing.contains(preview.originalIds[expense.id])) {
+        continue;
+      }
+      batch.set(_expensesRef.doc(expense.id), {
+        ...expense.toMap(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      count++;
+    }
+    if (count > 0) await batch.commit();
+    return count;
   }
 
   /// Deletes an expense document by ID.

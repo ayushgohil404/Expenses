@@ -13,6 +13,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 import '../models/app_user.dart';
 import '../models/expense.dart';
+import '../utils/money_utils.dart';
 import 'rate_limit_service.dart';
 
 /// Thrown when the user explicitly dismisses the Google Sign-In picker.
@@ -372,6 +373,7 @@ class AuthService {
 
     final payload = {
       'exportedAt': DateTime.now().toIso8601String(),
+      'currency': MoneyUtils.currencyCode,
       'profile': profileDoc.data(),
       'expenseCount': expenses.length,
       'expenses': expenses,

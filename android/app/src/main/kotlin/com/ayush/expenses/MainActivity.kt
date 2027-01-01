@@ -91,10 +91,13 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
+    private val exportTypes = setOf("text/csv", "text/tab-separated-values", "application/json")
+    private val maxExportBytes = 1024 * 1024
+
     private fun acceptShare(source: Intent?) {
         if (source?.action != Intent.ACTION_SEND) return
         val type = source.type ?: return
-        if (!type.startsWith("image/") && type != "text/plain") return
+        if (!type.startsWith("image/") && type != "text/plain" && type !in exportTypes) return
         // Do not reopen the last receipt on activity recreation.
         setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
         reader.execute {
@@ -109,16 +112,40 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun extractSharedPayload(source: Intent, type: String): Map<String, Any?>? {
-        val text = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim()?.take(8000)
-        if (type.startsWith("image/")) {
-            val stream: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                source.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        val shared = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+        val stream: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            source.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            source.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        val clip = source.clipData
+        val uri = stream ?: clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        val uriType = uri?.takeIf { it.scheme == "content" }?.let { contentResolver.getType(it) }
+        val exportType = if (type in exportTypes) type else uriType?.takeIf { it in exportTypes }
+        if (exportType != null) {
+            val data = if (uri != null && uri.scheme == "content") {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (output.size() <= maxExportBytes) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                    val bytes = output.toByteArray()
+                    if (bytes.size > maxExportBytes) null
+                    else Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+                }
             } else {
-                @Suppress("DEPRECATION")
-                source.getParcelableExtra(Intent.EXTRA_STREAM)
+                shared?.takeIf { it.toByteArray(Charsets.UTF_8).size <= maxExportBytes }
             }
-            val clip = source.clipData
-            val uri = stream ?: clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            return if (data.isNullOrBlank()) {
+                mapOf("error" to "Could not read the export. Use a UTF-8 CSV or JSON file up to 1 MB.")
+            } else mapOf("text" to data, "mimeType" to exportType)
+        }
+        val text = shared?.trim()?.take(8000)
+        if (type.startsWith("image/")) {
             if (uri != null && uri.scheme == "content") {
                 val path = copyUriToCache(uri)
                 if (path != null) return mapOf("path" to path, "text" to text, "temporary" to true)

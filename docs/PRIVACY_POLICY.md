@@ -10,6 +10,10 @@ Firebase Authentication handles Google sign-in, email addresses, passwords, veri
 
 Firebase stores ledger entries, amounts, categories, dates, participants, balances and profile details, including legacy profile information such as previously stored UPI IDs. People who know your email or username can look up your profile. Split participants can see shared entries and relevant profile details. Changes to shared expenses affect everyone involved. Keep sensitive details out of titles and notes. Android widgets may show expense details on your home screen.
 
+## Expense imports
+
+Monetra reads the chosen CSV or JSON export on your device. Only the personal expense records you confirm are saved to Firebase. Monetra does not send the imported file to an AI provider.
+
 ## Receipts and AI
 
 Common UPI text can be read locally. For shared receipts that need AI, we ask permission before sending the text or image for scanning. Reset that choice in Settings under Share to Track. Shared images may be cached temporarily. Review each draft before saving.

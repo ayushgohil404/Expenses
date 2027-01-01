@@ -23,9 +23,13 @@ class SharedExpensePayload {
     required this.receivedAt,
   });
 
+  bool get isExport =>
+      mimeType == 'text/csv' ||
+      mimeType == 'application/json' ||
+      mimeType == 'text/tab-separated-values';
   bool get hasImage => imagePath != null && imagePath!.trim().isNotEmpty;
   bool get hasText => sharedText != null && sharedText!.trim().isNotEmpty;
-  bool get isValid => hasImage || hasText || error != null;
+  bool get isValid => hasImage || hasText || isExport || error != null;
 
   static SharedExpensePayload? fromDynamic(dynamic raw) {
     if (raw is! Map) return null;

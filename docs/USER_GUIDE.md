@@ -62,3 +62,11 @@ Long-press an empty part of your Android home screen, open Widgets and find Mone
 - **Export Data (JSON)** saves a copy of your account records. Keep it private.
 - **Delete Account** removes your account and personal records. Confirm your identity if prompted. Shared records can remain for other participants. See the Privacy Policy for retention details.
 - For support or a deletion request, email ayushgohil7899@gmail.com. Do not send credentials, verification links or private receipts.
+
+## Import expenses from another app
+
+Export your records as CSV from the other app. In Monetra, open **Account & Settings → Import expenses** and choose the file. On Android, you can also share supported CSV or JSON files directly to Monetra. Review the detected entries and skipped rows, then confirm. The file is parsed on your device. Confirmed personal expenses sync to your Monetra ledger.
+
+A CSV needs Date in YYYY-MM-DD format, Amount in decimal notation, and Title or Description. Comma, semicolon and tab delimiters are supported. Category, Currency and Type are optional. Use Expense or Debit for negative outflows and supply Currency if the file contains mixed currencies. Entries without currency use the currently selected display currency. Import up to 300 rows and 1 MB per file.
+
+You can also restore personal entries from Monetra's JSON export. Shared bills, settlements, income, transfers and hosted attachments are excluded. Monetra skips previously saved import IDs. Separate identical purchases within one export are kept.

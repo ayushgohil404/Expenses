@@ -39,6 +39,7 @@ class SettingsScreen extends StatefulWidget {
   final VoidCallback onOpenProPlan;
   final Future<void> Function() onSignOut;
   final VoiceAssistantService? voiceService;
+  final VoidCallback? onImportExpenses;
   final VoidCallback? onSharingControls;
   final VoidCallback? onOpenWeeklyWrapped;
 
@@ -61,6 +62,7 @@ class SettingsScreen extends StatefulWidget {
     required this.onOpenProPlan,
     required this.onSignOut,
     this.voiceService,
+    this.onImportExpenses,
     this.onSharingControls,
     this.onOpenWeeklyWrapped,
   });
@@ -1377,6 +1379,16 @@ class _SettingsScreenState extends State<SettingsScreen>
             isFirst: true,
           ),
           Divider(height: 1, color: tokens.hairline),
+          if (widget.onImportExpenses != null) ...[
+            _navRow(
+              icon: Icons.file_upload_outlined,
+              title: 'Import expenses',
+              subtitle: 'CSV or Monetra backup',
+              onTap: widget.onImportExpenses,
+              tokens: tokens,
+            ),
+            Divider(height: 1, color: tokens.hairline),
+          ],
           if (widget.onSharingControls != null) ...[
             _navRow(
               icon: Icons.shield_outlined,
