@@ -23,7 +23,7 @@ async function sendCode(email, code, sandbox = false) {
   if (BREVO_API_KEY) {
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
-      headers: { 'api-key': BREVO_API_KEY.trim(), 'content-type': 'application/json' },
+      headers: { 'api-key': BREVO_API_KEY.trim().replace(/^(?:--dart-define=)?BREVO_API_KEY=/,'').replace(/^["']|["']$/g,'').trim(), 'content-type': 'application/json' },
       body: JSON.stringify({
         ...(sandbox ? {headers:{'X-Sib-Sandbox':'drop'}} : {}),
         sender: { name: 'Monetra', email: MAIL_FROM },
@@ -33,7 +33,10 @@ async function sendCode(email, code, sandbox = false) {
     });
     if (!response.ok) {
       console.error('Brevo delivery failed', response.status);
-      throw Object.assign(Error('Email delivery failed'),{status:response.status});
+      const details=await response.json().catch(()=>({}));
+      const reason=/unrecognized ip|authori[sz]e.*ip|ip address/i.test(details.message)
+        ? 'sender-network' : response.status===401 ? 'sender-key' : response.status===403 ? 'sender-access' : 'provider';
+      throw Object.assign(Error('Email delivery failed'),{reason});
     }
     return;
   }

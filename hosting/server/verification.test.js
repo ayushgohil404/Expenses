@@ -75,6 +75,6 @@ test('Brevo delivery uses the verified sender and recipient and checks failure',
     return {ok:true};
   });
   await sendCode('recipient@example.invalid','123456');
-  send.mock.mockImplementation(async()=>({ok:false}));
+  send.mock.mockImplementation(async()=>({ok:false,status:401,json:async()=>({})}));
   await assert.rejects(sendCode('recipient@example.invalid','123456'));
 });

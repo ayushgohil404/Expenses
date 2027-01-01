@@ -9,7 +9,7 @@ async function checkDelivery(){
   } catch {return 'database';}
   try {
     await sendCode('check@example.invalid','123456',true);
-  } catch(e) {return [401,403].includes(e.status)?'provider-authorization':'provider';}
+  } catch(e) {return e.reason||'provider';}
   return null;
 }
 module.exports=endpoint(async(req,res)=>{
