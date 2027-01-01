@@ -1,12 +1,8 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:expenses/main.dart';
 import 'package:expenses/models/app_user.dart';
 import 'package:expenses/models/expense.dart';
-import 'package:expenses/models/subscription_plan.dart';
 import 'package:expenses/screens/auth/login_screen.dart';
 import 'package:expenses/screens/auth/username_setup_screen.dart';
-import 'package:expenses/screens/billing/pro_plan_screen.dart';
-import 'package:expenses/screens/billing/upi_checkout_sheet.dart';
 import 'package:expenses/screens/expense/add_edit_expense_screen.dart';
 import 'package:expenses/screens/expense/ai_coach_sheet.dart';
 import 'package:expenses/screens/expense/ai_quick_entry_sheet.dart';
@@ -18,7 +14,6 @@ import 'package:expenses/screens/split/friend_picker_sheet.dart';
 import 'package:expenses/services/ai_expense_service.dart';
 import 'package:expenses/services/auth_service.dart';
 import 'package:expenses/services/rate_limit_service.dart';
-import 'package:expenses/services/upi_payment_service.dart';
 import 'package:expenses/services/voice_assistant_service.dart';
 import 'package:expenses/theme/app_theme.dart';
 import 'package:expenses/widgets/expense_tile.dart';
@@ -27,52 +22,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
-class _FakeFirestore extends Fake implements FirebaseFirestore {}
 
 class _FakeHttpClient extends Fake implements http.Client {
   @override
   void close() {}
 }
 
-class _TestUpiService extends UpiPaymentService {
-  _TestUpiService()
-      : super(
-          firestore: _FakeFirestore(),
-          defaultPayeeVpa: 'merchant@okicici',
-          defaultPayeeName: 'Expense Tracker Pro',
-        );
-
-  @override
-  Stream<List<PaymentOrder>> watchOrdersForUser(String uid) =>
-      Stream.value(const []);
-
-  @override
-  Future<UpiReceiverConfig> resolveReceiverConfig() async =>
-      const UpiReceiverConfig(
-        payeeVpa: 'merchant@okicici',
-        payeeName: 'Expense Tracker Pro',
-      );
-
-  @override
-  Future<PaymentOrder> createPaymentOrder({
-    required String uid,
-    required PlanOffer offer,
-    required UpiReceiverConfig receiver,
-  }) async {
-    return PaymentOrder(
-      orderId: 'EXP2026TEST001',
-      uid: uid,
-      planId: offer.id,
-      cycle: offer.cycle,
-      amountPaise: offer.pricePaise,
-      payeeVpa: receiver.payeeVpa,
-      payeeName: receiver.payeeName,
-      transactionNote: '${offer.title} (EXP2026TEST001)',
-      status: PaymentOrderStatus.pending,
-      createdAt: DateTime(2026, 12, 29),
-    );
-  }
-}
 
 class _TestAiCoachService extends AiExpenseService {
   _TestAiCoachService()
@@ -978,54 +933,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Found Account'), findsOneWidget);
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('ProPlanScreen and UpiCheckoutSheet render QR & validate UTR',
-      (WidgetTester tester) async {
-    final upi = _TestUpiService();
-    final ai = AiExpenseService(apiKey: '', httpClient: _FakeHttpClient());
-    final voice = VoiceAssistantService(enablePlatformAudio: false);
-    addTearDown(voice.dispose);
-
-    await tester.pumpWidget(
-      _wrapTestApp(
-        ProPlanScreen(
-          currentUser: testUser,
-          upiPaymentService: upi,
-          aiService: ai,
-          voiceService: voice,
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 500));
-    await _verifyA11yGuidelines(tester);
-
-    expect(find.text('Monetra Pro'), findsOneWidget);
-    expect(find.text('Monthly'), findsOneWidget);
-    expect(find.text('Annual'), findsOneWidget);
-    expect(find.text('Lifetime'), findsOneWidget);
-    expect(find.text('Pro Monthly'), findsOneWidget);
-    expect(find.text('Pro Annual'), findsOneWidget);
-    expect(find.text('Pro Lifetime Pass'), findsOneWidget);
-    expect(find.text('₹399.00'), findsOneWidget);
-    _expectNoForbiddenFeeCopy();
-
-    await tester.pumpWidget(
-      _wrapTestApp(
-        Scaffold(
-          body: UpiCheckoutSheet(
-            currentUser: testUser,
-            offer: PlanOffer.byCycle(ProBillingCycle.monthly),
-            upiService: upi,
-            aiService: ai,
-          ),
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Instant UPI Checkout'), findsOneWidget);
-    expect(find.textContaining('Pay to: merchant@okicici'), findsOneWidget);
-    _expectNoForbiddenFeeCopy();
   });
 
   testWidgets('SettingsScreen switches themes without diagnostics and meets a11y guidelines',

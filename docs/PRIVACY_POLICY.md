@@ -14,7 +14,7 @@ Firebase stores ledger entries, amounts, categories, dates, participants, balanc
 
 Common UPI text can be read locally. For shared receipts that need AI, we ask permission before sending the text or image for scanning. Reset that choice in Settings under Share to Track. Shared images may be cached temporarily. Review each draft before saving.
 
-When you choose AI features, Monetra sends relevant information through Vercel to Google Gemini. This can include prompts, receipt images, friend labels and spending history. Avoid sharing full bank details, passwords or payment PINs. When you choose to attach a receipt and uploads are enabled, Cloudinary hosts the image. Anyone with its link may be able to view it.
+When you choose AI features, Monetra sends relevant information through Vercel to Google Gemini. If Gemini is unavailable or returns unusable output, Monetra may send the same request to Groq for processing. This can include prompts, receipt images, friend labels and spending history. Avoid sharing full bank details, passwords or payment PINs. When you choose to attach a receipt and uploads are enabled, Cloudinary hosts the image. Anyone with its link may be able to view it.
 
 ## Device permissions
 

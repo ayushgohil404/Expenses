@@ -117,7 +117,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadRateLimits() async {
     try {
       final list = await widget.onLoadRateLimits();
-      if (mounted) setState(() => _rateLimits = list);
+      if (mounted) {
+        setState(() => _rateLimits = list.where((item) =>
+            item.action != RateLimitedAction.upiOrderCreate &&
+            item.action != RateLimitedAction.upiUtrSubmit).toList());
+      }
     } catch (_) {}
   }
 
@@ -1102,7 +1106,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _showReceiptPreferences() async {
-    final key = 'receipt_ai_consent_v1_${widget.currentUser.uid}';
+    final key = 'receipt_ai_consent_v2_${widget.currentUser.uid}';
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     final allowed = prefs.getBool(key) ?? false;
@@ -1114,7 +1118,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Text(
             'On Android, share a payment receipt or screenshot to Monetra. Review the details and confirm to save.\n\n'
             'Common UPI messages are read on this device. '
-            '${allowed ? "When needed, Monetra sends receipt text or images to Google Gemini through Firebase." : "You’ll be asked before AI reads your receipt."}',
+            '${allowed ? "When needed, Monetra sends receipt text or images to Google Gemini or, if unavailable, Groq via Vercel." : "You’ll be asked before AI reads your receipt."}',
           ),
         ),
         actions: [

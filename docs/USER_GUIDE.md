@@ -82,7 +82,7 @@ Inside the **Split** section:
 
 ## 4. AI Quick Entry & Smart AI Tools
 
-Tap the **AI Sparkle button (`Quick AI Entry`)** on the home screen to log faster using Gemini AI:
+Tap the **AI Sparkle button (`Quick AI Entry`)** on the home screen to log faster using AI. Monetra tries Google Gemini first and can use Groq if Gemini is unavailable.
 
 ### 4.1 Natural-Language Sentence Entry
 Type a casual sentence describing what happened, such as:
@@ -90,12 +90,12 @@ Type a casual sentence describing what happened, such as:
 - *"Auto ride 80"*
 - *"DMart groceries 1450"*
 
-Tap **Extract Details**. Gemini extracts the title, INR amount, category (`Food`, `Travel`, `Shopping`, `Bills`, `Entertainment`, or `Other`), split status, and matches mentioned names/`@usernames` against your known friends.
+Tap **Extract Details**. Monetra extracts the title, INR amount, category (`Food`, `Travel`, `Shopping`, `Bills`, `Entertainment`, or `Other`), split status, and matches mentioned names/`@usernames` against your known friends.
 
 ### 4.2 Receipt & Bill Photo Scan
 1. Tap **Upload Bill Photo** (from Gallery or Camera).
 2. The app resizes and compresses the image on-device so scans are fast even on mobile data.
-3. Gemini reads the grand total, merchant/title, and category **while simultaneously attaching the receipt photo** to your expense draft—so you never need to pick the same photo twice!
+3. Monetra reads the grand total, merchant/title, and category **while simultaneously attaching the receipt photo** to your expense draft—so you never need to pick the same photo twice!
 
 ### 4.3 Always Review on `Confirm AI Expense`
 Whether AI extracts every field or leaves an uncertain field blank, **Monetra never saves blindly**. It always opens **Confirm AI Expense** so you can:
@@ -136,7 +136,7 @@ After sign-in (and granting notification permission on Android 13+ / iOS), Monet
 
 ## 6. Free access
 
-Monetra is free. AI features share up to 15 server requests per day. Individual features have additional limits. Manual expense entry is available without AI.
+Monetra is free. AI features share up to 15 server requests per day. Each day you can use up to 8 quick entries, 4 bill scans and 3 coach or itemized split requests. The server accepts up to 6 AI requests per minute. A Groq retry counts as part of the same request. Manual expense entry is available without AI.
 
 ## 7. Troubleshooting & Privacy Controls
 

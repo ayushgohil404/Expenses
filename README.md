@@ -1,8 +1,8 @@
 # Monetra — Global Expense Tracker & Split Ledger
 
-**Current release — free access.** Start with [Vercel and Firebase setup](docs/VERCEL.md). Billing and Firebase Functions below are legacy or optional modules.
+**Current release — free access.** Start with [Vercel and Firebase setup](docs/VERCEL.md). The `free-launch` branch excludes store billing and subscription checkout. The original integration stays on `main`. Android uses the production API, so deploy this branch to Vercel before relying on Groq fallback.
 
-Cross-platform **Flutter** app for personal expense tracking, group bill splitting, AI-powered receipt scanning, budgeting, and financial coaching, powered by **Firebase**, **Gemini AI**, **Cloudinary**, and **Google Play Billing / Direct NPCI UPI**.
+Cross-platform **Flutter** app for personal expense tracking, group bill splitting, AI-powered receipt scanning, budgeting, and financial coaching, powered by **Firebase**, **Google Gemini**, **Groq**, **Cloudinary** and peer UPI links.
 
 ![Monetra UI](docs/screenshots/expenses_ui.png)
 
@@ -20,7 +20,6 @@ Cross-platform **Flutter** app for personal expense tracking, group bill splitti
 - **Flexible Bill Splitting (`SplitCalculator`):** Equal splits, proportional parts, percentages, and exact custom amounts with integer minor-unit math (zero floating-point drift).
 - **Voice Assistant & Interactive Tour:** Hands-free voice dictation + TTS (`VoiceAssistantService`) and a replayable 7-step interactive button tour (`MonetraCoachTourOverlay`).
 - **Budget, Weekly Wrapped & Finance Calculators:** Monthly pacing, safe daily allowance, Weekly Wrapped summary, EMI, SIP, Tax (INR), and 50/30/20 budget calculators (`WrappedAndCalculatorsSheet`).
-- **Monetra Pro Billing (`StoreBillingService` & `UpiPaymentService`):** Google Play Billing (`in_app_purchase`) worldwide with server-side receipt verification (`verifyGooglePlayPurchase`), plus optional Direct NPCI UPI checkout for INR users.
 - **Android Native Integrations:** Home-screen widget (`ExpenseTrackerWidgetProvider`), translucent Quick Add popup (`QuickAddExpenseActivity`), Quick Settings tile (`QuickAddTileService`), and Share-to-Track (`ShareToTrackService`).
 - **Real-Time Sync, Auth & Security:** Google Sign-In, Firebase Auth, `@username` onboarding gate, Firestore security rules (`firestore.rules`), rate limiting (`RateLimitService`), and Cloud Functions (`functions/src/index.ts`).
 
@@ -30,8 +29,7 @@ Cross-platform **Flutter** app for personal expense tracking, group bill splitti
 
 - **Mobile & Desktop:** Flutter, Dart (`^3.14.3`), `material_ui`
 - **Backend & Auth:** Firebase Core, Firebase Auth, Cloud Firestore, Firebase Cloud Functions (TypeScript v2), Google Sign-In
-- **AI & Media:** Gemini REST API (`http`) / Cloud Function AI Proxy (`aiGenerateProxy`), Cloudinary unsigned uploads, `image_picker`
-- **Payments:** `in_app_purchase` (Google Play Billing), `url_launcher`, `qr_flutter` (Direct NPCI UPI)
+- **AI & Media:** Authenticated Vercel API with Gemini and Groq fallback, Cloudinary unsigned uploads, `image_picker`
 - **Device & Voice:** `flutter_local_notifications`, `timezone`, `home_widget`, `flutter_tts`, `speech_to_text`, `shared_preferences`
 
 ---
@@ -44,14 +42,13 @@ lib/
 ├── models/                 # AppUser, Expense, ExpenseDraft, BudgetModels, SubscriptionPlan
 ├── screens/
 │   ├── auth/               # LoginScreen & UsernameSetupScreen
-│   ├── billing/            # ProPlanScreen & UpiCheckoutSheet
 │   ├── expense/            # AddEditExpenseScreen, AiQuickEntrySheet, ItemizedBillSplitScreen, AiCoachScreen
 │   ├── home/               # HomeScreen dashboard, charts, balances, quick actions
 │   ├── onboarding/         # Animated OnboardingGuideScreen
 │   ├── settings/           # SettingsScreen (currency, theme, reminders, diagnostics, privacy)
 │   ├── split/              # FriendPickerSheet
 │   └── tools/              # SharedReceiptAutoSheet, WeeklyWrapped & FinanceCalculatorsSheet
-├── services/               # Auth, Expense, Friend, AI, Cloudinary, Budget, Billing, UPI, Voice, Notifications, Widget, RateLimit, Health, ShareToTrack
+├── services/               # Auth, Expense, Friend, AI, Cloudinary, Budget, UPI, Voice, Notifications, Widget, RateLimit, Health, ShareToTrack
 ├── theme/                  # Monetra light/dark theme tokens
 ├── utils/                  # Multi-currency MoneyUtils & SplitCalculator
 └── widgets/                # ExpenseTile, SplitInputsSection, MonetraKit, MotionPrimitives, CoachTourOverlay, Analytics
@@ -71,12 +68,13 @@ docs/
 1. **Install dependencies:**
    ```bash
    flutter pub get
-   cd functions && npm install && npm run build && cd ..
+   npm --prefix hosting ci
    ```
 2. **Run analysis & tests:**
    ```bash
    flutter analyze
    flutter test
+   node --test hosting/server/*.test.js
    ```
 3. **Run locally:**
    ```bash
@@ -89,4 +87,4 @@ docs/
 4. **Production Release & Security:**
    Use Android Studio’s bundled JDK for Gradle. Java 17 caused a lint crash in firebase_core on this project. The local release build passed with JBR 25.
 
-   See [`docs/DEPLOYMENT_AND_SECURITY.md`](docs/DEPLOYMENT_AND_SECURITY.md) for Play Store `--dart-define=PLAY_STORE_ONLY=true` builds, Android release signing (`android/key.properties`), Cloud Functions secret setup, and Firestore rules deployment.
+   Keep GEMINI_API_KEY and GROQ_API_KEY in Vercel server settings. Never put them in Flutter build arguments.

@@ -37,7 +37,6 @@ import 'services/friend_service.dart';
 import 'services/notification_service.dart';
 import 'services/rate_limit_service.dart';
 import 'services/share_to_track_service.dart';
-import 'services/store_billing_service.dart';
 import 'services/upi_payment_service.dart';
 import 'services/voice_assistant_service.dart';
 import 'services/widget_service.dart';
@@ -105,7 +104,6 @@ class ExpenseTrackerApp extends StatefulWidget {
   final WidgetService? widgetService;
   final RateLimitService? rateLimitService;
   final UpiPaymentService? upiPaymentService;
-  final StoreBillingService? storeBillingService;
   final VoiceAssistantService? voiceService;
   final ShareToTrackService? shareToTrackService;
   final BudgetService? budgetService;
@@ -123,7 +121,6 @@ class ExpenseTrackerApp extends StatefulWidget {
     this.widgetService,
     this.rateLimitService,
     this.upiPaymentService,
-    this.storeBillingService,
     this.voiceService,
     this.shareToTrackService,
     this.budgetService,
@@ -142,14 +139,6 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
   static const String _cloudinaryUploadPreset = String.fromEnvironment(
     'CLOUDINARY_UPLOAD_PRESET',
   );
-  static const String _upiMerchantVpa = String.fromEnvironment(
-    'UPI_MERCHANT_VPA',
-  );
-  static const String _upiMerchantName = String.fromEnvironment(
-    'UPI_MERCHANT_NAME',
-    defaultValue: 'Monetra Pro',
-  );
-  static const String _upiMcc = String.fromEnvironment('UPI_MCC');
 
   static const String _prefThemeMode = 'app_theme_mode';
   static const String _prefCurrency = 'app_currency_code';
@@ -169,7 +158,6 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
   late final NotificationService _notificationService;
   late final WidgetService _widgetService;
   UpiPaymentService? _upiPaymentService;
-  StoreBillingService? _storeBillingService;
   late final VoiceAssistantService _voiceService;
   late final ShareToTrackService _shareToTrackService;
   late final BudgetService _budgetService;
@@ -224,14 +212,7 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
           widget.upiPaymentService ??
           UpiPaymentService(
             rateLimitService: _rateLimitService,
-            defaultPayeeVpa: _upiMerchantVpa,
-            defaultPayeeName: _upiMerchantName,
-            defaultMerchantCode: _upiMcc,
           );
-      _storeBillingService =
-          widget.storeBillingService ??
-          StoreBillingService(rateLimitService: _rateLimitService);
-      if (paidPlansEnabled) unawaited(_storeBillingService!.init());
       unawaited(_loadThemePreference());
       unawaited(_bootstrapIntegrations());
     }
@@ -350,7 +331,6 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
     if (widget.widgetService == null) unawaited(_widgetService.dispose());
     if (widget.voiceService == null) unawaited(_voiceService.dispose());
     if (widget.shareToTrackService == null) _shareToTrackService.dispose();
-    if (widget.storeBillingService == null) _storeBillingService?.dispose();
     _pendingAction.dispose();
     super.dispose();
   }
@@ -439,7 +419,6 @@ class _ExpenseTrackerAppState extends State<ExpenseTrackerApp>
                           widgetService: _widgetService,
                           rateLimitService: _rateLimitService,
                           upiPaymentService: _upiPaymentService!,
-                          storeBillingService: _storeBillingService!,
                           voiceService: _voiceService,
                           shareToTrackService: _shareToTrackService,
                           budgetService: _budgetService,
@@ -481,7 +460,6 @@ class _UserProfileGate extends StatefulWidget {
   final WidgetService widgetService;
   final RateLimitService rateLimitService;
   final UpiPaymentService upiPaymentService;
-  final StoreBillingService storeBillingService;
   final VoiceAssistantService voiceService;
   final ShareToTrackService shareToTrackService;
   final BudgetService budgetService;
@@ -504,7 +482,6 @@ class _UserProfileGate extends StatefulWidget {
     required this.widgetService,
     required this.rateLimitService,
     required this.upiPaymentService,
-    required this.storeBillingService,
     required this.voiceService,
     required this.shareToTrackService,
     required this.budgetService,
@@ -676,7 +653,6 @@ class _UserProfileGateState extends State<_UserProfileGate> {
                   widgetService: widget.widgetService,
                   rateLimitService: widget.rateLimitService,
                   upiPaymentService: widget.upiPaymentService,
-                  storeBillingService: widget.storeBillingService,
                   voiceService: widget.voiceService,
                   shareToTrackService: widget.shareToTrackService,
                   budgetService: widget.budgetService,
@@ -721,7 +697,6 @@ class _AuthenticatedShell extends StatefulWidget {
   final WidgetService widgetService;
   final RateLimitService rateLimitService;
   final UpiPaymentService upiPaymentService;
-  final StoreBillingService storeBillingService;
   final VoiceAssistantService voiceService;
   final ShareToTrackService shareToTrackService;
   final BudgetService budgetService;
@@ -745,7 +720,6 @@ class _AuthenticatedShell extends StatefulWidget {
     required this.widgetService,
     required this.rateLimitService,
     required this.upiPaymentService,
-    required this.storeBillingService,
     required this.voiceService,
     required this.shareToTrackService,
     required this.budgetService,
@@ -1208,6 +1182,7 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
             try {
               final prefs = await prefsProvider();
               await prefs.remove('receipt_ai_consent_v1_$uid');
+              await prefs.remove('receipt_ai_consent_v2_$uid');
               await prefs.remove('onboarding_done_$uid');
             } catch (_) {}
           },

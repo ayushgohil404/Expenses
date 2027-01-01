@@ -32,12 +32,8 @@ class AppUser {
 
   String get handleLabel => hasUsername ? '@$username' : email;
 
-  /// True when user has an active Pro subscription (lifetime or unexpired).
-  bool get isProActive {
-    if (planTier != SubscriptionTier.pro) return false;
-    if (planExpiresAt == null) return true;
-    return planExpiresAt!.isAfter(DateTime.now());
-  }
+  // Preserve existing account records without enabling paid tiers in this build.
+  bool get isProActive => false;
 
   bool matchesFriendSearch(String rawQuery) {
     final query = rawQuery.trim().toLowerCase().replaceFirst('@', '');

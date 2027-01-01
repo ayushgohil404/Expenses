@@ -100,6 +100,35 @@ void main() {
     );
   });
 
+  test('free build preserves legacy plan data without granting paid quotas', () {
+    final legacy = currentUser.copyWith(planTier: SubscriptionTier.pro);
+    expect(legacy.isProActive, isFalse);
+    expect(legacy.toMap()['planTier'], 'pro');
+    expect(RateLimitService.quotaFor(RateLimitedAction.aiBillScan,
+        isPro: legacy.isProActive).dailyLimit, 4);
+  });
+
+  test('one authenticated proxy request even if both providers fail', () async {
+    var calls = 0;
+    final service = AiExpenseService(
+      apiKey: '',
+      proxyUri: Uri.parse('https://example.invalid/api/ai'),
+      idTokenProvider: () async => 'test',
+      httpClient: MockClient((request) async {
+        calls++;
+        expect(request.headers['Authorization'], 'Bearer test');
+        expect(jsonDecode(request.body)['data']['allowGroq'], isTrue);
+        return http.Response('', 503);
+      }),
+    );
+    await expectLater(service.parseBillBytes(
+      imageBytes: samplePngBytes,
+      currentUser: currentUser,
+      friends: const [],
+    ), throwsException);
+    expect(calls, 1);
+  });
+
   test('shared UPI screenshots require a supported transaction and matching currency', () async {
     var kind = 'paid';
     var currency = 'INR';

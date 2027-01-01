@@ -1,14 +1,8 @@
-import 'dart:async';
-
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:expenses/models/app_user.dart';
 import 'package:expenses/models/budget_models.dart';
 import 'package:expenses/models/expense.dart';
-import 'package:expenses/models/subscription_plan.dart';
 import 'package:expenses/screens/auth/login_screen.dart';
 import 'package:expenses/screens/auth/username_setup_screen.dart';
-import 'package:expenses/screens/billing/pro_plan_screen.dart';
-import 'package:expenses/screens/billing/upi_checkout_sheet.dart';
 import 'package:expenses/screens/expense/add_edit_expense_screen.dart';
 import 'package:expenses/screens/expense/ai_coach_sheet.dart';
 import 'package:expenses/screens/expense/ai_quick_entry_sheet.dart';
@@ -22,108 +16,25 @@ import 'package:expenses/screens/tools/wrapped_and_calculators_sheet.dart';
 import 'package:expenses/services/ai_expense_service.dart';
 import 'package:expenses/services/rate_limit_service.dart';
 import 'package:expenses/services/share_to_track_service.dart';
-import 'package:expenses/services/store_billing_service.dart';
-import 'package:expenses/services/upi_payment_service.dart';
 import 'package:expenses/services/voice_assistant_service.dart';
 import 'package:expenses/theme/app_theme.dart';
 import 'package:expenses/utils/money_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _FakeFirestore extends Fake implements FirebaseFirestore {}
 
 class _FakeHttpClient extends Fake implements http.Client {
   @override
   void close() {}
 }
 
-class _StubUpiService extends UpiPaymentService {
-  _StubUpiService()
-      : super(
-          firestore: _FakeFirestore(),
-          defaultPayeeVpa: 'monetra@okicici',
-          defaultPayeeName: 'Monetra Pro',
-        );
-
-  @override
-  Future<UpiReceiverConfig> resolveReceiverConfig() async =>
-      const UpiReceiverConfig(
-        payeeVpa: 'monetra@okicici',
-        payeeName: 'Monetra Pro',
-      );
-
-  @override
-  Stream<List<PaymentOrder>> watchOrdersForUser(String uid) =>
-      Stream.value(const []);
-}
 
 class _StubAiService extends AiExpenseService {
   _StubAiService() : super(apiKey: '', httpClient: _FakeHttpClient());
 }
 
-class _FakeStoreGateway implements StoreBillingGateway {
-  final StreamController<List<PurchaseDetails>> controller =
-      StreamController<List<PurchaseDetails>>.broadcast();
-
-  @override
-  Stream<List<PurchaseDetails>> get purchaseStream => controller.stream;
-
-  @override
-  Future<bool> isAvailable() async => true;
-
-  @override
-  Future<ProductDetailsResponse> queryProductDetails(
-    Set<String> identifiers,
-  ) async {
-    return ProductDetailsResponse(
-      productDetails: [
-        ProductDetails(
-          id: 'monetra_pro_monthly',
-          title: 'Monetra Pro Monthly',
-          description: '30-day access',
-          price: '₹49',
-          rawPrice: 49,
-          currencyCode: 'INR',
-          currencySymbol: '₹',
-        ),
-        ProductDetails(
-          id: 'monetra_pro_yearly',
-          title: 'Monetra Pro Annual',
-          description: '365-day access',
-          price: '₹399',
-          rawPrice: 399,
-          currencyCode: 'INR',
-          currencySymbol: '₹',
-        ),
-        ProductDetails(
-          id: 'monetra_pro_lifetime',
-          title: 'Monetra Pro Lifetime',
-          description: 'One-time unlock',
-          price: '₹999',
-          rawPrice: 999,
-          currencyCode: 'INR',
-          currencySymbol: '₹',
-        ),
-      ],
-      notFoundIDs: const [],
-    );
-  }
-
-  @override
-  Future<bool> buyNonConsumable({required PurchaseParam purchaseParam}) async =>
-      true;
-
-  @override
-  Future<void> completePurchase(PurchaseDetails purchase) async {}
-
-  @override
-  Future<void> restorePurchases({String? applicationUserName}) async {}
-
-  Future<void> dispose() => controller.close();
-}
 
 Widget _wrapPhone({
   required Widget child,
@@ -523,61 +434,6 @@ void main() {
           onSignOut: () async {},
         ),
         fileName: '13_settings.png',
-      );
-    });
-
-    testWidgets('14 ProPlanScreen', (tester) async {
-      final gateway = _FakeStoreGateway();
-      final fakeStore = StoreBillingService(gateway: gateway);
-      final voice = VoiceAssistantService(enablePlatformAudio: false);
-      addTearDown(() async {
-        await voice.dispose();
-        fakeStore.dispose();
-        await gateway.dispose();
-      });
-
-      await _captureScreen(
-        tester,
-        screen: ProPlanScreen(
-          currentUser: currentUser,
-          upiPaymentService: _StubUpiService(),
-          storeBillingService: fakeStore,
-          aiService: _StubAiService(),
-          voiceService: voice,
-        ),
-        fileName: '14_pro_plan.png',
-      );
-    });
-
-    testWidgets('15 UpiCheckoutSheet', (tester) async {
-      final annualOffer = PlanOffer.byCycle(ProBillingCycle.yearly);
-      final sampleOrder = PaymentOrder(
-        orderId: 'EXP202612301234',
-        uid: currentUser.uid,
-        planId: annualOffer.id,
-        cycle: annualOffer.cycle,
-        amountPaise: annualOffer.pricePaise,
-        payeeVpa: 'monetra@okicici',
-        payeeName: 'Monetra Pro',
-        transactionNote: '${annualOffer.title} (EXP202612301234)',
-        status: PaymentOrderStatus.pending,
-        createdAt: DateTime(2026, 12, 30, 14, 0),
-      );
-
-      await _captureScreen(
-        tester,
-        screen: Scaffold(
-          body: SafeArea(
-            child: UpiCheckoutSheet(
-              currentUser: currentUser,
-              offer: annualOffer,
-              upiService: _StubUpiService(),
-              aiService: _StubAiService(),
-              existingOrder: sampleOrder,
-            ),
-          ),
-        ),
-        fileName: '15_upi_checkout.png',
       );
     });
 

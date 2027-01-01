@@ -90,7 +90,7 @@ class _SharedReceiptAutoSheetState extends State<SharedReceiptAutoSheet> {
   bool _needsPermission = false;
   late final String _expenseId = widget.generateExpenseId();
   String get _permissionKey =>
-      'receipt_ai_consent_v1_${widget.currentUser.uid}';
+      'receipt_ai_consent_v2_${widget.currentUser.uid}';
 
   Future<bool> _canScan() async {
     try {
@@ -382,7 +382,7 @@ class _SharedReceiptAutoSheetState extends State<SharedReceiptAutoSheet> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'When local reading cannot fill the fields, Monetra sends shared receipt images or text, including visible payment details, to Google Gemini via Firebase. This choice also applies to future shares on this device. You can enter details manually instead.',
+                  'When local reading cannot fill the fields, Monetra sends shared receipt images or text, including visible payment details, to Google Gemini or, if unavailable, Groq via Vercel. This choice also applies to future shares on this device. You can enter details manually instead.',
                 ),
                 const SizedBox(height: 12),
                 FilledButton(

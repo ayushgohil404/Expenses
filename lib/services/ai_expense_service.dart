@@ -916,7 +916,7 @@ ${recentLines.isEmpty ? 'None' : recentLines}
   }) async {
     final modelsToTry = <String>[
       model.trim(),
-      ...fallbackModels.map((m) => m.trim()).where((m) => m != model.trim()),
+      if (proxyUri == null) ...fallbackModels.map((m) => m.trim()).where((m) => m != model.trim()),
     ];
 
     final payload = {
@@ -961,7 +961,11 @@ ${recentLines.isEmpty ? 'None' : recentLines}
                   proxy == null
                       ? payload
                       : {
-                          'data': {'model': candidateModel, 'payload': payload},
+                          'data': {
+                            'model': candidateModel,
+                            'payload': payload,
+                            'allowGroq': true,
+                          },
                         },
                 ),
               )
@@ -987,6 +991,9 @@ ${recentLines.isEmpty ? 'None' : recentLines}
           // Leave empty for error handling below.
         }
 
+        if (proxy != null && response.statusCode == 422) {
+          throw Exception('AI could not process this input. Try a different note or enter it manually.');
+        }
         if (proxy != null && response.statusCode == 429) {
           throw AiRateLimitedException(
             'AI limit reached. Please try again later.',
@@ -1003,7 +1010,7 @@ ${recentLines.isEmpty ? 'None' : recentLines}
 
         if (response.statusCode == 429 || response.statusCode == 503) {
           final retryAfter = _parseRetryAfter(response.headers['retry-after']);
-          if (attempt < maxRetries) {
+          if (proxy == null && attempt < maxRetries) {
             final delay = retryAfter ?? Duration(seconds: 2 * (attempt + 1));
             if (delay <= const Duration(seconds: 6)) {
               await Future<void>.delayed(delay);

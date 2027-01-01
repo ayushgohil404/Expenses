@@ -1,103 +1,18 @@
-import 'dart:async';
-
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:expenses/models/app_user.dart';
 import 'package:expenses/models/expense.dart';
-import 'package:expenses/models/subscription_plan.dart';
-import 'package:expenses/screens/billing/pro_plan_screen.dart';
 import 'package:expenses/screens/home/home_screen.dart';
 import 'package:expenses/screens/settings/settings_screen.dart';
 import 'package:expenses/screens/tools/wrapped_and_calculators_sheet.dart';
-import 'package:expenses/services/ai_expense_service.dart';
 import 'package:expenses/services/rate_limit_service.dart';
-import 'package:expenses/services/store_billing_service.dart';
-import 'package:expenses/services/upi_payment_service.dart';
 import 'package:expenses/services/voice_assistant_service.dart';
 import 'package:expenses/theme/app_theme.dart';
 import 'package:expenses/utils/money_utils.dart';
 import 'package:expenses/widgets/coach_tour_overlay.dart';
 import 'package:expenses/widgets/monetra_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _FakeFirestore extends Fake implements FirebaseFirestore {}
-
-class _FakeHttpClient extends Fake implements http.Client {
-  @override
-  void close() {}
-}
-
-class _StubUpiService extends UpiPaymentService {
-  _StubUpiService()
-    : super(
-        firestore: _FakeFirestore(),
-        defaultPayeeVpa: 'merchant@okicici',
-        defaultPayeeName: 'Monetra Pro',
-      );
-
-  @override
-  Stream<List<PaymentOrder>> watchOrdersForUser(String uid) =>
-      Stream.value(const []);
-}
-
-class _StubAiService extends AiExpenseService {
-  _StubAiService() : super(apiKey: '', httpClient: _FakeHttpClient());
-}
-
-class _FakeStoreGateway implements StoreBillingGateway {
-  final StreamController<List<PurchaseDetails>> controller =
-      StreamController<List<PurchaseDetails>>.broadcast();
-
-  @override
-  Stream<List<PurchaseDetails>> get purchaseStream => controller.stream;
-
-  @override
-  Future<bool> isAvailable() async => true;
-
-  @override
-  Future<ProductDetailsResponse> queryProductDetails(
-    Set<String> identifiers,
-  ) async {
-    return ProductDetailsResponse(
-      productDetails: [
-        ProductDetails(
-          id: 'monetra_pro_monthly',
-          title: 'Monetra Pro Monthly',
-          description: '30-day access',
-          price: r'$4.99',
-          rawPrice: 4.99,
-          currencyCode: 'USD',
-          currencySymbol: r'$',
-        ),
-        ProductDetails(
-          id: 'monetra_pro_yearly',
-          title: 'Monetra Pro Annual',
-          description: '365-day access',
-          price: r'$39.99',
-          rawPrice: 39.99,
-          currencyCode: 'USD',
-          currencySymbol: r'$',
-        ),
-      ],
-      notFoundIDs: const [],
-    );
-  }
-
-  @override
-  Future<bool> buyNonConsumable({required PurchaseParam purchaseParam}) async =>
-      true;
-
-  @override
-  Future<void> completePurchase(PurchaseDetails purchase) async {}
-
-  @override
-  Future<void> restorePurchases({String? applicationUserName}) async {}
-
-  Future<void> dispose() => controller.close();
-}
 
 Widget _wrapTest({
   required Widget child,
@@ -376,7 +291,7 @@ void main() {
     });
 
     testWidgets(
-      'FinanceCalculatorsSheet shows 50/30/20 Plan and ProPlanScreen hides UPI outside INR',
+      'FinanceCalculatorsSheet shows 50/30/20 Plan',
       (tester) async {
         MoneyUtils.setCurrencyByCode('USD');
 
@@ -393,29 +308,6 @@ void main() {
         await tester.pump(const Duration(milliseconds: 250));
         expect(find.text('50 / 30 / 20 Monthly Budget Split'), findsOneWidget);
 
-        final gateway = _FakeStoreGateway();
-        final fakeStore = StoreBillingService(gateway: gateway);
-        final upi = _StubUpiService();
-        final ai = _StubAiService();
-        addTearDown(() async {
-          fakeStore.dispose();
-          await gateway.dispose();
-        });
-
-        await tester.pumpWidget(
-          _wrapTest(
-            child: ProPlanScreen(
-              currentUser: testUser,
-              upiPaymentService: upi,
-              storeBillingService: fakeStore,
-              aiService: ai,
-            ),
-          ),
-        );
-        await tester.pump(const Duration(milliseconds: 300));
-
-        expect(find.text('Checkout Method'), findsNothing);
-        expect(find.textContaining('via Google Play'), findsOneWidget);
       },
     );
 
