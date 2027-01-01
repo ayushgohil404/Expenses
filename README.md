@@ -84,7 +84,7 @@ docs/
      --dart-define=CLOUDINARY_CLOUD_NAME=your_cloud_name \
      --dart-define=CLOUDINARY_UPLOAD_PRESET=your_unsigned_preset
    ```
-   This free launch uses Vercel API routes for AI, signup verification and account deletion. See [Vercel setup](docs/VERCEL.md) for environment variables and the mobile API origin.
+   This free launch uses Vercel API routes for AI and account deletion. Firebase Authentication handles email verification and password resets. See [Vercel setup](docs/VERCEL.md) for environment variables and the mobile API origin.
 
 4. **Production Release & Security:**
    Use Android Studio’s bundled JDK for Gradle. Java 17 caused a lint crash in firebase_core on this project. The local release build passed with JBR 25.

@@ -7,7 +7,7 @@ Welcome to **Monetra**, your fast, privacy-first app for tracking personal spend
 ## 1. Getting Started
 
 ### Step 1: Sign in
-Choose **Continue with Google** and pick your Google account. To sign up by email, select **Continue with email > Create an account**, choose a password, and follow the verification prompt. If you receive a code, enter it within ten minutes. If you receive a link, open it and return to Monetra to tap **I’ve verified my email**. If you already have a Monetra email and password account, choose **Continue with email**, enter those credentials and tap **Sign in**. Your @username is for finding friends.
+Choose **Continue with Google** or **Continue with email**. To register with a password, choose **Create an account**, enter your email and password, then choose **Send verification link**. Open the Firebase email, return to Monetra and tap **I’ve verified my email**. To recover your password, choose **Forgot password?** and request a reset link. After setting your new password, return to sign in.
 
 ### Step 2: Pick Your Permanent `@username`
 On your very first login, you'll land on **Choose Username**:
@@ -150,7 +150,7 @@ Monetra is free. AI features share up to 15 server requests per day. Individual 
 - **Export Your Data:** Open **Settings / Profile > Privacy & Data > Export Ledger** to download a copy of your expenses and splits.
 - **Delete Your Account:** Open **Settings / Profile > Privacy & Account > Delete Account** to permanently erase your profile and personal records (or contact ayushgohil7899@gmail.com).
 
-Need help? Email ayushgohil7899@gmail.com. Never send passwords or verification codes.
+Need help? Email ayushgohil7899@gmail.com. Never send passwords or account links.
 
 ## Share a payment receipt on Android
 

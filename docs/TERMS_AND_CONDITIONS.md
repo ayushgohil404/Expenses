@@ -4,7 +4,7 @@ Monetra is a free expense tracker operated by Ayush Gohil in Surat, Gujarat, Ind
 
 ## Using Monetra
 
-Use an account you control. Protect your password and one-time codes. Only submit information and receipts you have permission to use. Your username identifies you to other users. Review it before confirming.
+Use an account you control. Protect your password and account links. Only submit information and receipts you have permission to use. Your username identifies you to other users. Review it before confirming.
 
 ## Expenses and shared bills
 

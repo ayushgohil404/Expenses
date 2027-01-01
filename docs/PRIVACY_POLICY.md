@@ -4,7 +4,7 @@ Monetra is a free expense tracker operated by Ayush Gohil in Surat, Gujarat, Ind
 
 ## Account and verification
 
-When you use Google or email sign-in, Firebase Authentication processes your login. We use your email, account ID, display name and chosen username to identify your account and connect you with split partners. Email signup passes your password to our server over HTTPS for account creation with Firebase. Our mail provider receives your email and one-time signup code. The code expires after ten minutes. Verification records and pseudonymous rate counters may remain after expiry. We use request and network information to limit automated requests.
+Firebase Authentication handles Google sign-in, email addresses, passwords, verification links and password resets. Monetra uses your email, account ID, display name and username to identify your account and connect you with split partners. The Monetra website and app send your password directly to Firebase Authentication. Our servers use account identifiers and network information to limit automated requests.
 
 ## Expenses and sharing
 

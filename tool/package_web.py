@@ -13,5 +13,5 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED) as archive:
  archive.write(root/'docs/VERCEL.md','README.md')
 with ZipFile(out) as archive:
  assert not archive.testzip()
- assert all(f in archive.namelist() for f in ['public/index.html','public/privacy/index.html','public/terms/index.html','public/account-deletion/index.html','api/signup.js','api/ai.js','api/delete-account.js'])
+ assert all(f in archive.namelist() for f in ['public/index.html','public/privacy/index.html','public/terms/index.html','public/account-deletion/index.html','api/ai.js','api/delete-account.js'])
  print(out, out.stat().st_size)

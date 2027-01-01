@@ -9,13 +9,9 @@ Object.assign(process.env,{FIREBASE_AUTH_EMULATOR_HOST:authHost,FIRESTORE_EMULAT
 const app=requireServer('firebase-admin/app').initializeApp({projectId});
 const db=requireServer('firebase-admin/firestore').getFirestore(app);
 const auth=requireServer('firebase-admin/auth').getAuth(app);
-const mail=require('../hosting/server/mail');
-let code;
-mail.mailConfigured=()=>true;
-mail.sendCode=async(_,otp)=>{code=otp};
-const signup=require('../hosting/api/signup');
 const remove=require('../hosting/api/delete-account');
-const run=Date.now().toString(36), email='user'+run+'@example.invalid',password='demo-password-'+run;
+const run=Date.now().toString(36), email='user'+run+'@example.invalid';
+let password='demo-password-'+run;
 const base='http://'+dbHost+'/v1/projects/'+projectId+'/databases/(default)/documents';
 const resource='projects/'+projectId+'/databases/(default)/documents/';
 async function api(handler,body,token) {
@@ -27,7 +23,7 @@ async function api(handler,body,token) {
 async function login(method,credentials) {
   const result=await fetch('http://'+authHost+'/identitytoolkit.googleapis.com/v1/accounts:'+method+'?key=demo',
     {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...credentials,returnSecureToken:true})});
-  assert.equal(result.status,200);
+  assert.equal(result.status,200,method);
   return result.json();
 }
 async function request(token,url,method='GET',body,status=200){
@@ -40,9 +36,24 @@ async function main(){
   const rules=await fetch('http://'+dbHost+'/emulator/v1/projects/'+projectId+':securityRules',{method:'PUT',
     headers:{'content-type':'application/json'},body:JSON.stringify({rules:{files:[{name:'firestore.rules',content:source}]}})});
   assert.equal(rules.status,200,await rules.text());
-  assert.equal(await api(signup,{action:'send',email}),200);
-  assert.match(code,/^\d{6}$/);
-  assert.equal(await api(signup,{action:'verify',email,password,code}),200);
+  const initial=await login('signUp',{email,password});
+  await request(initial.idToken,'/users/'+initial.localId,'GET',undefined,403);
+  const links=async type=>{
+    const res=await fetch('http://'+authHost+'/emulator/v1/projects/'+projectId+'/oobCodes');
+    const entry=(await res.json()).oobCodes.find(c=>c.email===email && c.requestType===type);
+    assert.ok(entry,type);
+    return entry.oobCode;
+  };
+  await login('sendOobCode',{requestType:'VERIFY_EMAIL',idToken:initial.idToken});
+  await login('update',{oobCode:await links('VERIFY_EMAIL')});
+  await login('sendOobCode',{requestType:'PASSWORD_RESET',email});
+  const reset=await links('PASSWORD_RESET');
+  const old=password;
+  password='changed-'+run;
+  await login('resetPassword',{oobCode:reset,newPassword:password});
+  await assert.rejects(login('signInWithPassword',{email,password:old}),{actual:400});
+  await assert.rejects(login('resetPassword',{oobCode:reset,newPassword:old}),{actual:400});
+  console.log('Firebase verification, reset link, old password rejection and single use passed');
   const {localId:uid,idToken:token}=await login('signInWithPassword',{email,password});
   assert.equal((await auth.getUser(uid)).emailVerified,true);
   const name='users/'+uid;
@@ -65,7 +76,7 @@ async function main(){
   await auth.updateUser(second.localId,{emailVerified:true});
   const other=await login('signInWithPassword',{email:second.email,password});
   await request(other.idToken,'/'+name,'GET',undefined,403);
-  await request(other.idToken,'/_signupCodes/'+handle,'GET',undefined,403);
+  await request(other.idToken,'/_serverLimits/'+handle,'GET',undefined,403);
   const again=await login('signInWithPassword',{email,password});
   assert.equal(again.localId,uid);
   await request(again.idToken,'/'+name);

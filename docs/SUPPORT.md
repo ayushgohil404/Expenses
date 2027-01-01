@@ -1,14 +1,18 @@
 # Monetra support
 
-Need help with Monetra? Email ayushgohil7899@gmail.com with your device, browser and what happened. Leave out passwords, verification codes, UPI PINs and private transaction details.
+Need help with Monetra? Email ayushgohil7899@gmail.com with your device, browser and what happened. Leave out passwords, account links, UPI PINs and private transaction details.
 
 ## I can’t sign in
 
 Use the same sign-in method you used to create your account. If you signed up with Google, choose Continue with Google and select the same address. For email accounts, choose Continue with email and enter your password.
 
-## My signup code hasn’t arrived
+## My verification email hasn’t arrived
 
-Check the email address and your spam folder. Wait at least a minute before asking for another code. Only the latest code works, and it expires after ten minutes. If codes are unavailable, choose Send verification link. Open the verification email and return to Monetra. If you already created an account, sign in to request another link.
+Check your address and spam folder. Sign in with your email and password and choose Send verification link. After opening the link, return to Monetra and choose I’ve verified my email.
+
+## I forgot my password
+
+Choose Continue with email, then Forgot password? Enter your email address and choose Send reset link. Open the Firebase email, choose a new password, then return to Monetra and sign in. If you registered with Google, choose Continue with Google.
 
 ## I want to replay the guide
 

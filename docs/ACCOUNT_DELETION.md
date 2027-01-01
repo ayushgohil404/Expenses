@@ -4,7 +4,7 @@ You can request deletion without installing the app. Ayush Gohil handles support
 
 ## By email
 
-Send a message from your registered email with the subject Delete Monetra account. Include your username if known. We may ask you to verify account ownership. Never send a password, verification code, UPI PIN or identity document by email.
+Send a message from your registered email with the subject Delete Monetra account. Include your username if known. We may ask you to verify account ownership. Never send a password, verification link, UPI PIN or identity document by email.
 
 ## In the app
 
