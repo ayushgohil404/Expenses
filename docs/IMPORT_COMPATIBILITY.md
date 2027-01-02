@@ -13,3 +13,9 @@ Android Files labeled the CSV as `text/comma-separated-values`. Monetra now acce
 Monetra reads UTF-8 and UTF-16 files with a byte order mark, checks comma, tab and semicolon delimiters, and recognizes a spreadsheet separator hint before the header. Splitwise participant columns can move within the export. A group total without participant columns produces a specific error.
 
 When a personal CSV has unfamiliar column labels, use **Match your columns** to select the date, description and personal amount. Use the date-format selector for slash-separated dates. The preview still runs all row checks before saving.
+
+## AI suggestions and split review
+
+For unfamiliar headings, **Suggest columns with AI** sends only the labels the user approves. Transaction rows stay on-device. The user reviews the proposed mappings and can change them or complete them manually. An unavailable AI service leaves the manual controls available.
+
+Select **Split** to review each bill in the regular expense editor. Splitwise supplies its original cost for this mode. Choose the payer, Monetra participants and shares before saving. The import does not create accounts, infer identities or bulk-publish bills. Use **Personal** for private expenses and estimated personal shares.

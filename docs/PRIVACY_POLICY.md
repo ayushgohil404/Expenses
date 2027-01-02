@@ -12,7 +12,7 @@ Firebase stores ledger entries, amounts, categories, dates, participants, balanc
 
 ## Expense imports
 
-Monetra reads the chosen CSV or JSON export on your device. Only the personal expense records you confirm are saved to Firebase. Monetra does not send the imported file to an AI provider.
+Monetra reads the chosen CSV or JSON export on your device. Confirmed personal expenses sync to Firebase. Bills you review and save as splits are visible to the participants you select. If you choose AI column suggestions, the selected column labels go through Vercel to the configured AI provider. You can hide labels before sending. Monetra keeps the import file and transaction rows on your device until you save records.
 
 ## Receipts and AI
 

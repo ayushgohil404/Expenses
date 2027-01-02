@@ -143,6 +143,13 @@ class ExpenseService {
     await batch.commit();
   }
 
+  Future<bool> hasImportedExpense(String uid, String id) async {
+    final saved = await _expensesRef
+        .where('participantIds', arrayContains: uid)
+        .get(const GetOptions(source: Source.server));
+    return saved.docs.any((doc) => doc.id == id);
+  }
+
   /// Reuse stable import IDs and leave any existing records untouched.
   Future<int> importPersonalExpenses(ExpenseImport preview, String uid) async {
     final existing = <String>{};

@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/expense_import.dart';
+import '../../models/expense.dart';
 import '../../utils/money_utils.dart';
 
 class ExpenseImportScreen extends StatefulWidget {
@@ -13,12 +14,17 @@ class ExpenseImportScreen extends StatefulWidget {
     required this.onSave,
     this.sharedText,
     this.sharedError,
+    this.onSuggestColumns,
+    this.onReviewSplit,
   });
 
   final String uid;
   final Future<int> Function(ExpenseImport preview) onSave;
   final String? sharedText;
   final String? sharedError;
+  final Future<ExpenseImportSuggestion> Function(List<String> headings)?
+  onSuggestColumns;
+  final Future<bool> Function(Expense expense)? onReviewSplit;
 
   @override
   State<ExpenseImportScreen> createState() => _ExpenseImportScreenState();
@@ -27,6 +33,11 @@ class ExpenseImportScreen extends StatefulWidget {
 class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
   late final _currency = MoneyUtils.activeCurrency.value;
   ExpenseImport? _preview;
+  String? _source;
+  ExpenseImportColumns? _mappedColumns;
+  bool _reviewAsSplit = false;
+  final Set<String> _reviewedRows = {};
+  String? _suggestionNote;
   List<String> _members = const [];
   int? _member;
   String? _splitwiseInput;
@@ -56,6 +67,10 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
     ExpenseImportColumns? columns,
   }) {
     if (newFile) {
+      _source = content;
+      _mappedColumns = null;
+      _reviewedRows.clear();
+      _suggestionNote = null;
       _member = null;
       _splitwiseInput = null;
       _members = const [];
@@ -68,7 +83,7 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
     _error = null;
     try {
       if (newFile) _members = ExpenseImport.splitwiseColumns(content);
-      if (_members.isNotEmpty && _member == null) {
+      if (_members.isNotEmpty && _member == null && !_reviewAsSplit) {
         _preview = null;
         _splitwiseInput = content;
         return;
@@ -79,6 +94,7 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
         currency: _currency,
         splitwiseMember: _member,
         columns: columns,
+        reviewAsSplit: _reviewAsSplit,
       );
     } on ExpenseImportColumnsRequired catch (error) {
       _preview = null;
@@ -117,6 +133,7 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
     } catch (error) {
       if (mounted) {
         setState(() {
+          _source = null;
           _preview = null;
           _members = const [];
           _splitwiseInput = null;
@@ -145,6 +162,7 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
       final count = await widget.onSave(preview);
       if (mounted) {
         setState(() {
+          _source = null;
           _preview = null;
           _members = const [];
           _splitwiseInput = null;
@@ -171,9 +189,14 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
     }
   }
 
-  Widget _columnPicker(String label, ValueChanged<int?> onChanged) {
+  Widget _columnPicker(
+    String label,
+    int? selected,
+    ValueChanged<int?> onChanged,
+  ) {
     return DropdownButtonFormField<int>(
-      key: ValueKey((label, _unmatchedHeaders)),
+      key: ValueKey((label, _unmatchedHeaders, selected)),
+      initialValue: selected,
       decoration: InputDecoration(labelText: label),
       isExpanded: true,
       items: [
@@ -193,6 +216,7 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
           : (value) {
               setState(() {
                 onChanged(value);
+                _mappedColumns = null;
                 _preview = null;
                 _error = null;
               });
@@ -201,18 +225,145 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
   }
 
   void _previewMappedColumns() {
-    setState(
-      () => _read(
-        _unmatchedInput!,
-        newFile: false,
-        columns: ExpenseImportColumns(
-          date: _dateColumn!,
-          title: _titleColumn!,
-          amount: _amountColumn!,
-          monthFirst: _monthFirst,
+    setState(() {
+      _mappedColumns = ExpenseImportColumns(
+        date: _dateColumn!,
+        title: _titleColumn!,
+        amount: _amountColumn!,
+        monthFirst: _monthFirst,
+      );
+      _read(_unmatchedInput!, newFile: false, columns: _mappedColumns);
+    });
+  }
+
+  void _checkColumns() {
+    final source = _source;
+    if (source == null) return;
+    try {
+      final headers = ExpenseImport.csvHeaders(source);
+      if (headers.length < 3) return;
+      setState(() {
+        _unmatchedHeaders = headers;
+        _unmatchedInput = source;
+        _preview = null;
+      });
+    } on FormatException catch (error) {
+      setState(() => _error = error.message);
+    }
+  }
+
+  Future<void> _suggestColumns() async {
+    final headers = _unmatchedHeaders;
+    final send = widget.onSuggestColumns;
+    if (send == null) return;
+    final labels = [
+      for (final name in headers)
+        if (RegExp(r'@|://|\d{5,}').hasMatch(name))
+          ''
+        else
+          String.fromCharCodes(name.trim().runes.take(32)),
+    ];
+    final allowed = labels.map((name) => name.isNotEmpty).toList();
+    final approved = await showDialog<List<String>>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, redraw) => AlertDialog(
+          title: const Text('Suggest columns with AI?'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'The selected column labels go through Vercel to the configured AI provider. Expense rows stay on your device. Uncheck any label containing private information.',
+              ),
+              for (final (index, name) in labels.indexed)
+                CheckboxListTile(
+                  title: Text(
+                    name.isEmpty
+                        ? 'Column ${index + 1} hidden'
+                        : '${index + 1}. $name',
+                  ),
+                  value: allowed[index],
+                  onChanged: name.isEmpty
+                      ? null
+                      : (value) =>
+                            redraw(() => allowed[index] = value ?? false),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: allowed.any((v) => v)
+                  ? () => Navigator.pop(dialog, [
+                      for (final (index, name) in labels.indexed)
+                        allowed[index] ? name : '[redacted]',
+                    ])
+                  : null,
+              child: const Text('Suggest columns'),
+            ),
+          ],
         ),
       ),
     );
+    if (!mounted ||
+        approved == null ||
+        !identical(headers, _unmatchedHeaders)) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _suggestionNote = 'Checking the selected headings…';
+      _error = null;
+    });
+    try {
+      final result = await send(approved);
+      if (!mounted) return;
+      setState(() {
+        _dateColumn = result.date;
+        _titleColumn = result.title;
+        _amountColumn = result.amount;
+        _mappedColumns = null;
+        _preview = null;
+        _suggestionNote =
+            result.date == null && result.title == null && result.amount == null
+            ? 'AI did not recognize these headings. Choose the columns below.'
+            : 'Review the suggested columns, fill any gaps, then preview the expenses.';
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _suggestionNote = 'AI suggestions are unavailable. You can match the columns below.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reviewSplit(Expense row) async {
+    final review = widget.onReviewSplit;
+    if (review == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final finished = await review(row);
+      if (mounted && finished) setState(() => _reviewedRows.add(row.id));
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'Could not open the split. Check your connection and retry.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -242,7 +393,35 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
                   Text(
                     'Choose a CSV or a Monetra JSON backup. Preview amounts in ${_currency.code} before saving. Currency conversion is unavailable.',
                   ),
-                  if (_members.isNotEmpty) ...[
+                  if (_source != null && widget.onReviewSplit != null) ...[
+                    const SizedBox(height: 16),
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Personal')),
+                        ButtonSegment(value: true, label: Text('Split')),
+                      ],
+                      selected: {_reviewAsSplit},
+                      onSelectionChanged: _busy
+                          ? null
+                          : (values) => setState(() {
+                              _reviewAsSplit = values.single;
+                              _acceptEstimate = false;
+                              _read(
+                                _source!,
+                                newFile: false,
+                                columns: _mappedColumns,
+                              );
+                            }),
+                    ),
+                    if (_reviewAsSplit)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 10),
+                        child: Text(
+                          'Review each bill and confirm who paid, who shared it and how much each person owes. Only bills you save are shared.',
+                        ),
+                      ),
+                  ],
+                  if (_members.isNotEmpty && !_reviewAsSplit) ...[
                     const SizedBox(height: 16),
                     DropdownButtonFormField<int>(
                       key: ObjectKey(_members),
@@ -283,29 +462,73 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
                               ),
                       ),
                   ],
-                  if (mapping) ...[
+                  if (!mapping &&
+                      preview != null &&
+                      _members.isEmpty &&
+                      _source?.trimLeft().startsWith('{') == false &&
+                      widget.onSuggestColumns != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: _busy ? null : _checkColumns,
+                        child: const Text('Check CSV columns'),
+                      ),
+                    ),
+                  if (mapping && preview != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() => _preview = null),
+                        child: const Text('Edit column mapping'),
+                      ),
+                    ),
+                  if (mapping && preview == null) ...[
                     const SizedBox(height: 16),
                     Text(
                       'Match your columns',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'Choose the date, description and amount you personally spent. Review the preview before saving.',
+                    Text(
+                      _reviewAsSplit
+                          ? 'Choose the date, description and full bill amount.'
+                          : 'Choose the date, description and amount you personally spent. Review the preview before saving.',
                     ),
+                    if (widget.onSuggestColumns != null &&
+                        _unmatchedHeaders.length <= 50)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          onPressed: _busy ? null : _suggestColumns,
+                          icon: const Icon(Icons.auto_awesome_outlined),
+                          label: const Text('Suggest columns with AI'),
+                        ),
+                      ),
+                    if (_suggestionNote != null)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(_suggestionNote!),
+                      ),
                     const SizedBox(height: 8),
                     _columnPicker(
                       'Date column',
+                      _dateColumn,
                       (value) => _dateColumn = value,
                     ),
                     const SizedBox(height: 8),
                     _columnPicker(
                       'Description column',
+                      _titleColumn,
                       (value) => _titleColumn = value,
                     ),
                     const SizedBox(height: 8),
                     _columnPicker(
-                      'Personal amount column',
+                      _reviewAsSplit
+                          ? 'Bill total column'
+                          : 'Personal amount column',
+                      _amountColumn,
                       (value) => _amountColumn = value,
                     ),
                     const SizedBox(height: 8),
@@ -329,6 +552,7 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
                           ? null
                           : (value) => setState(() {
                               _monthFirst = value ?? false;
+                              _mappedColumns = null;
                               _preview = null;
                             }),
                     ),
@@ -359,7 +583,9 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
                   if (preview != null) ...[
                     const SizedBox(height: 20),
                     Text(
-                      '${preview.entries.length} personal expenses ready',
+                      _reviewAsSplit
+                          ? '${preview.entries.length} bills ready to review'
+                          : '${preview.entries.length} personal expenses ready',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     for (final entry in preview.skipped.entries)
@@ -369,14 +595,32 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
                         contentPadding: EdgeInsets.zero,
                         title: Text(expense.title),
                         subtitle: Text(
-                          '${expense.createdAt.toIso8601String().split('T').first} · ${expense.category.name}',
+                          '${expense.createdAt.toIso8601String().split('T').first} · ${_reviewAsSplit ? MoneyUtils.formatAmount(expense.totalPaise, currency: _currency) : expense.category.name}',
                         ),
-                        trailing: Text(
-                          MoneyUtils.formatAmount(
-                            expense.totalPaise,
-                            currency: _currency,
-                          ),
-                        ),
+                        onTap:
+                            _reviewAsSplit &&
+                                !_busy &&
+                                !_reviewedRows.contains(expense.id)
+                            ? () => _reviewSplit(expense)
+                            : null,
+                        trailing: _reviewAsSplit
+                            ? TextButton(
+                                onPressed:
+                                    _busy || _reviewedRows.contains(expense.id)
+                                    ? null
+                                    : () => _reviewSplit(expense),
+                                child: Text(
+                                  _reviewedRows.contains(expense.id)
+                                      ? 'Reviewed'
+                                      : 'Review split',
+                                ),
+                              )
+                            : Text(
+                                MoneyUtils.formatAmount(
+                                  expense.totalPaise,
+                                  currency: _currency,
+                                ),
+                              ),
                       ),
                   ],
                 ],
@@ -394,7 +638,9 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
                 onPressed: _busy
                     ? null
                     : hasRows
-                    ? _members.isEmpty || _acceptEstimate
+                    ? _reviewAsSplit
+                          ? _pick
+                          : _members.isEmpty || _acceptEstimate
                           ? () => _save(preview)
                           : null
                     : mapping
@@ -404,13 +650,15 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
                   _saving
                       ? 'Importing…'
                       : hasRows
-                      ? 'Import ${preview.entries.length} ${preview.entries.length == 1 ? 'expense' : 'expenses'}'
+                      ? _reviewAsSplit
+                            ? 'Choose a different file'
+                            : 'Import ${preview.entries.length} ${preview.entries.length == 1 ? 'expense' : 'expenses'}'
                       : mapping
                       ? 'Preview mapped columns'
                       : 'Choose export file',
                 ),
               ),
-              if (hasRows || mapping)
+              if ((hasRows && !_reviewAsSplit) || (mapping && !hasRows))
                 TextButton(
                   onPressed: _busy ? null : _pick,
                   child: const Text('Choose a different file'),

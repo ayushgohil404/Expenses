@@ -1214,6 +1214,49 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
     }
   }
 
+  Future<bool> _reviewImportedSplit(Expense row) async {
+    final uid = widget.user.uid;
+
+    Future<bool> alreadySaved() => widget.expenseService.hasImportedExpense(uid, row.id);
+
+    if (await alreadySaved()) {
+      if (mounted) _showMessage('This split is already in your ledger.');
+      return true;
+    }
+    if (!mounted || widget.user.uid != uid) return false;
+    final result = await Navigator.push<ExpenseFormResult>(
+      context,
+      SmoothPageRoute(
+        builder: (_) => AddEditExpenseScreen(
+          currentUser: widget.user,
+          availableFriends: _latestFriends,
+          aiDraft: ExpenseDraft(
+            title: row.title,
+            totalPaise: row.totalPaise,
+            category: row.category,
+            expenseDate: row.createdAt,
+            isSplit: true,
+          ),
+          onPickFriend: _pickFriend,
+          generateExpenseId: () => row.id,
+          onSaveExpense: (expense) async {
+            if (!mounted || widget.user.uid != uid) {
+              throw StateError('Sign in to your account again.');
+            }
+            if (!expense.isSplit || expense.participantIds.length < 2) {
+              throw StateError('Add a split partner before saving this bill.');
+            }
+            if (await alreadySaved()) {
+              throw StateError('This split is already in your ledger.');
+            }
+            await _saveExpense(expense);
+          },
+        ),
+      ),
+    );
+    return result?.savedExpense != null;
+  }
+
   Future<void> _openImport({String? sharedText, String? sharedError}) async {
     if (!mounted) return;
     final uid = widget.user.uid;
@@ -1224,6 +1267,8 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
           uid: uid,
           sharedText: sharedText,
           sharedError: sharedError,
+          onSuggestColumns: widget.aiExpenseService.suggestImportColumns,
+          onReviewSplit: _reviewImportedSplit,
           onSave: (preview) async {
             if (!mounted || widget.user.uid != uid) {
               throw StateError('Sign in to your account again.');

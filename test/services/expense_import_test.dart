@@ -208,6 +208,118 @@ void main() {
     expect(find.text('Bus'), findsOneWidget);
   });
 
+  test('Split review keeps the original bill total, skips payments and uses its own stable ID', () {
+    const source =
+        'Date,Description,Category,Cost,Currency,Ada,Sam\n'
+        '2025-08-01,Meal,Food,80,INR,40,-40\n'
+        '2025-08-02,Payment,Payment,40,INR,-40,40';
+    final personal = ExpenseImport.read(
+      source,
+      uid: 'owner',
+      currency: AppCurrency.inr,
+      splitwiseMember: 0,
+    );
+    final review = ExpenseImport.read(
+      source,
+      uid: 'owner',
+      currency: AppCurrency.inr,
+      reviewAsSplit: true,
+    );
+    expect(review.entries.single.totalPaise, 8000);
+    expect(personal.entries.single.totalPaise, 4000);
+    expect(review.entries.single.id, isNot(personal.entries.single.id));
+    expect(review.skipped['Settlements and balance totals'], 1);
+  });
+
+  test(
+    'AI mappings reject out-of-range, noninteger and duplicate selections',
+    () {
+      final result = ExpenseImportSuggestion.fromJson({
+        'date': 0,
+        'title': 0,
+        'amount': 99,
+      }, 3);
+      expect(result.date, 0);
+      expect(result.title, isNull);
+      expect(result.amount, isNull);
+      expect(
+        ExpenseImportSuggestion.fromJson({'amount': '2'}, 3).amount,
+        isNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'AI sends selected labels only after confirmation and fills the mapping',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 960);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      List<String>? sent;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ExpenseImportScreen(
+            uid: 'owner',
+            sharedText: 'When;What;Spent;private@example.invalid\n2025-08-01;Fictional snack;40;Private row',
+            onSuggestColumns: (headers) async {
+              sent = headers;
+              return const ExpenseImportSuggestion(
+                date: 0,
+                title: 1,
+                amount: 2,
+              );
+            },
+            onSave: (_) async => fail('Suggestion must not write expenses'),
+          ),
+        ),
+      );
+      final suggest = find.text('Suggest columns with AI');
+      await tester.ensureVisible(suggest);
+      await tester.tap(suggest);
+      await tester.pumpAndSettle();
+      expect(sent, isNull);
+      expect(find.text('Column 4 hidden'), findsOneWidget);
+      await tester.tap(find.text('Suggest columns'));
+      await tester.pumpAndSettle();
+      expect(sent, ['When', 'What', 'Spent', '[redacted]']);
+      await tester.tap(find.text('Preview mapped columns'));
+      await tester.pumpAndSettle();
+      expect(find.text('Fictional snack'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'A Splitwise bill opens review with the full amount and does not bulk-save',
+    (tester) async {
+      Expense? reviewed;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ExpenseImportScreen(
+            uid: 'owner',
+            sharedText:
+                'Date,Description,Category,Cost,Currency,Ada,Sam\n'
+                '2025-08-01,Meal,Food,80,,40,-40',
+            onReviewSplit: (row) async {
+              reviewed = row;
+              return true;
+            },
+            onSave: (_) async => fail('Split preview cannot bulk-save'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Split'));
+      await tester.pumpAndSettle();
+      final action = find.text('Review split');
+      await tester.ensureVisible(action);
+      await tester.pumpAndSettle();
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(reviewed!.totalPaise, 8000);
+      expect(find.text('Reviewed'), findsOneWidget);
+    },
+  );
+
   testWidgets('Splitwise requires a column and explicit review before saving', (
     tester,
   ) async {

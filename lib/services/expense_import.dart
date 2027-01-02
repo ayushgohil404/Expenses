@@ -48,6 +48,32 @@ class ExpenseImportColumns {
   final bool monthFirst;
 }
 
+class ExpenseImportSuggestion {
+  const ExpenseImportSuggestion({this.date, this.title, this.amount});
+  final int? date;
+  final int? title;
+  final int? amount;
+
+  factory ExpenseImportSuggestion.fromJson(
+    Map<String, dynamic> json,
+    int count,
+  ) {
+    final used = <int>{};
+    int? index(String name) {
+      final value = json[name];
+      return value is int && value >= 0 && value < count && used.add(value)
+          ? value
+          : null;
+    }
+
+    return ExpenseImportSuggestion(
+      date: index('date'),
+      title: index('title'),
+      amount: index('amount'),
+    );
+  }
+}
+
 class ExpenseImport {
   const ExpenseImport(this.entries, this.skipped, this.originalIds);
 
@@ -62,6 +88,7 @@ class ExpenseImport {
     DateTime? now,
     int? splitwiseMember,
     ExpenseImportColumns? columns,
+    bool reviewAsSplit = false,
   }) {
     if (text.length > maxImportBytes) {
       throw const FormatException('Choose a file up to 1 MB.');
@@ -91,6 +118,7 @@ class ExpenseImport {
         input,
         splitwiseMember: splitwiseMember,
         columns: columns,
+        reviewAsSplit: reviewAsSplit,
       );
     }
     if (records.length > maxImportRows) {
@@ -173,6 +201,7 @@ class ExpenseImport {
       final category = _category(record['category']?.toString() ?? '');
       final identity = jsonEncode([
         uid,
+        if (reviewAsSplit) 'split-review',
         if (original != null)
           original
         else ...[
@@ -386,6 +415,13 @@ class ExpenseImport {
     return members;
   }
 
+  static List<String> csvHeaders(String text) {
+    if (text.trimLeft().startsWith('{') || text.length > maxImportBytes) {
+      return const [];
+    }
+    return _csvRows(text).first;
+  }
+
   static List<String> splitwiseColumns(String text) {
     final input = text.replaceFirst('\uFEFF', '').trim();
     if (input.startsWith('{') || input.length > maxImportBytes) return const [];
@@ -395,10 +431,11 @@ class ExpenseImport {
 
   static Map<String, String> _splitwiseRow(
     List<String> row,
-    int member,
+    int? member,
     List<int> memberIndices,
-    List<String> headers,
-  ) {
+    List<String> headers, {
+    required bool reviewAsSplit,
+  }) {
     String field(int i) => i >= 0 && i < row.length ? row[i].trim() : '';
     String column(String label) => field(headers.indexOf(label));
     if (column('title').toLowerCase() == 'total balance' ||
@@ -414,6 +451,15 @@ class ExpenseImport {
       explicitDebit: false,
     );
     if (cost == null || cost <= 0) return {'_skip': 'Invalid group expense'};
+    if (reviewAsSplit) {
+      return {
+        'title': column('title'),
+        'date': column('date'),
+        'category': column('category'),
+        'amount': '${cost ~/ 100}.${(cost % 100).toString().padLeft(2, '0')}',
+        'currency': column('currency'),
+      };
+    }
     final balances = <int>[];
     for (final index in memberIndices) {
       final text = field(index);
@@ -424,7 +470,7 @@ class ExpenseImport {
       balances.add(text.startsWith('-') ? -magnitude : magnitude);
     }
     final creditors = balances.where((value) => value > 0).toList();
-    final balance = balances[member];
+    final balance = balances[member!];
     if (creditors.length != 1 ||
         balances.fold<int>(0, (total, value) => total + value) != 0 ||
         creditors.single > cost) {
@@ -445,14 +491,16 @@ class ExpenseImport {
     String text, {
     int? splitwiseMember,
     ExpenseImportColumns? columns,
+    required bool reviewAsSplit,
   }) {
     final rows = _csvRows(text);
     final members = _memberIndices(rows.first);
     final fields = rows.first.map(_columnType).toList();
     if (members.isNotEmpty) {
-      if (splitwiseMember == null ||
-          splitwiseMember < 0 ||
-          splitwiseMember >= members.length) {
+      if (!reviewAsSplit &&
+          (splitwiseMember == null ||
+              splitwiseMember < 0 ||
+              splitwiseMember >= members.length)) {
         throw const FormatException(
           'Choose your column before importing a Splitwise export.',
         );
@@ -460,7 +508,13 @@ class ExpenseImport {
       return [
         for (final row in rows.skip(1))
           if (row.any((cell) => cell.trim().isNotEmpty))
-            _splitwiseRow(row, splitwiseMember, members, fields),
+            _splitwiseRow(
+              row,
+              splitwiseMember,
+              members,
+              fields,
+              reviewAsSplit: reviewAsSplit,
+            ),
       ];
     }
     final labels = rows.first.map((cell) => cell.trim().toLowerCase()).toList();
@@ -468,7 +522,9 @@ class ExpenseImport {
         labels.contains('account') && labels.contains('income/expense');
     final header = rows.removeAt(0);
     final headers = fields;
-    if (headers.contains('cost') && !headers.contains('amount')) {
+    if (!reviewAsSplit &&
+        headers.contains('cost') &&
+        !headers.contains('amount')) {
       throw const FormatException(
         'This looks like a group export, but no participant columns were found. Export the group as a spreadsheet in Splitwise.',
       );
@@ -484,7 +540,11 @@ class ExpenseImport {
     }
     final selected = {
       'date': columns?.date ?? headers.indexOf('date'),
-      'amount': columns?.amount ?? headers.indexOf('amount'),
+      'amount':
+          columns?.amount ??
+          (reviewAsSplit && !headers.contains('amount')
+              ? headers.indexOf('cost')
+              : headers.indexOf('amount')),
       'title': columns?.title ?? headers.indexOf('title'),
       'category': headers.indexOf('category'),
       'currency': headers.indexOf('currency'),

@@ -100,12 +100,54 @@ void main() {
     );
   });
 
-  test('free build preserves legacy plan data without granting paid quotas', () {
-    final legacy = currentUser.copyWith(planTier: SubscriptionTier.pro);
-    expect(legacy.isProActive, isFalse);
-    expect(legacy.toMap()['planTier'], 'pro');
-    expect(RateLimitService.quotaFor(RateLimitedAction.aiBillScan,
-        isPro: legacy.isProActive).dailyLimit, 4);
+  test(
+    'free build preserves legacy plan data without granting paid quotas',
+    () {
+      final legacy = currentUser.copyWith(planTier: SubscriptionTier.pro);
+      expect(legacy.isProActive, isFalse);
+      expect(legacy.toMap()['planTier'], 'pro');
+      expect(
+        RateLimitService.quotaFor(
+          RateLimitedAction.aiBillScan,
+          isPro: legacy.isProActive,
+        ).dailyLimit,
+        4,
+      );
+    },
+  );
+
+  test('Import suggestions send only confirmed headings through the authenticated proxy', () async {
+    var calls = 0;
+    final service = AiExpenseService(
+      apiKey: '',
+      proxyUri: Uri.parse('https://example.invalid/api/ai'),
+      idTokenProvider: () async => 'test',
+      httpClient: MockClient((request) async {
+        calls++;
+        final data = jsonDecode(request.body)['data'];
+        expect(request.headers['Authorization'], 'Bearer test');
+        expect(data['allowGroq'], isTrue);
+        final text =
+            data['payload']['contents'][0]['parts'][0]['text'] as String;
+        expect(jsonDecode(text), ['When', 'Memo', 'Value', '[redacted]']);
+        return http.Response(
+          jsonEncode({
+            'result': jsonDecode(
+              _geminiOk({'date': 0, 'title': 1, 'amount': 2}),
+            ),
+          }),
+          200,
+        );
+      }),
+    );
+    final reply = await service.suggestImportColumns([
+      'When',
+      'Memo',
+      'Value',
+      '[redacted]',
+    ]);
+    expect(calls, 1);
+    expect([reply.date, reply.title, reply.amount], [0, 1, 2]);
   });
 
   test('one authenticated proxy request even if both providers fail', () async {
@@ -121,11 +163,14 @@ void main() {
         return http.Response('', 503);
       }),
     );
-    await expectLater(service.parseBillBytes(
-      imageBytes: samplePngBytes,
-      currentUser: currentUser,
-      friends: const [],
-    ), throwsException);
+    await expectLater(
+      service.parseBillBytes(
+        imageBytes: samplePngBytes,
+        currentUser: currentUser,
+        friends: const [],
+      ),
+      throwsException,
+    );
     expect(calls, 1);
   });
 
@@ -773,7 +818,10 @@ void main() {
     test(
       'Insights count only my share and keep questions and expenses local',
       () async {
-        final service = AiExpenseService(apiKey: '', httpClient: MockClient((_) async => fail('Unexpected cloud call')));
+        final service = AiExpenseService(
+          apiKey: '',
+          httpClient: MockClient((_) async => fail('Unexpected cloud call')),
+        );
 
         final expenses = [
           Expense(
