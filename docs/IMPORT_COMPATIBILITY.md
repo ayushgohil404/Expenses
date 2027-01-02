@@ -7,3 +7,9 @@
 ## Android share check
 
 Android Files labeled the CSV as `text/comma-separated-values`. Monetra now accepts that type alongside `text/csv`. Tested Files → Share → Monetra on the HearthTest Android emulator with the native share receiver, the production import screen and a local Firebase account. Selected the importer’s column, reviewed the estimated shares and saved two fictional expenses. The emulator database contained ₹25 and ₹50. No physical handset was connected.
+
+## CSV header recovery
+
+Monetra reads UTF-8 and UTF-16 files with a byte order mark, checks comma, tab and semicolon delimiters, and recognizes a spreadsheet separator hint before the header. Splitwise participant columns can move within the export. A group total without participant columns produces a specific error.
+
+When a personal CSV has unfamiliar column labels, use **Match your columns** to select the date, description and personal amount. Use the date-format selector for slash-separated dates. The preview still runs all row checks before saving.

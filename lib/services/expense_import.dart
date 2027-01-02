@@ -8,6 +8,46 @@ import '../utils/money_utils.dart';
 const maxImportBytes = 1024 * 1024;
 const maxImportRows = 300;
 
+/// Spreadsheet apps commonly export UTF-8 or UTF-16 with a byte order mark.
+String decodeExpenseExport(List<int> bytes) {
+  if (bytes.length >= 2) {
+    final littleEndian = bytes[0] == 0xff && bytes[1] == 0xfe;
+    final bigEndian = bytes[0] == 0xfe && bytes[1] == 0xff;
+    if (littleEndian || bigEndian) {
+      if (bytes.length.isOdd) {
+        throw const FormatException('Incomplete UTF-16 export.');
+      }
+      return String.fromCharCodes([
+        for (var i = 2; i < bytes.length; i += 2)
+          littleEndian
+              ? bytes[i] | (bytes[i + 1] << 8)
+              : (bytes[i] << 8) | bytes[i + 1],
+      ]);
+    }
+  }
+  return utf8.decode(bytes);
+}
+
+/// The export has a header, but its column labels need user confirmation.
+class ExpenseImportColumnsRequired extends FormatException {
+  ExpenseImportColumnsRequired(this.headers)
+    : super('Match the columns to preview your personal expenses.');
+  final List<String> headers;
+}
+
+class ExpenseImportColumns {
+  const ExpenseImportColumns({
+    required this.date,
+    required this.title,
+    required this.amount,
+    this.monthFirst = false,
+  });
+  final int date;
+  final int title;
+  final int amount;
+  final bool monthFirst;
+}
+
 class ExpenseImport {
   const ExpenseImport(this.entries, this.skipped, this.originalIds);
 
@@ -21,6 +61,7 @@ class ExpenseImport {
     required AppCurrency currency,
     DateTime? now,
     int? splitwiseMember,
+    ExpenseImportColumns? columns,
   }) {
     if (text.length > maxImportBytes) {
       throw const FormatException('Choose a file up to 1 MB.');
@@ -46,7 +87,11 @@ class ExpenseImport {
         );
       }
     } else {
-      records = _spreadsheet(input, splitwiseMember: splitwiseMember);
+      records = _spreadsheet(
+        input,
+        splitwiseMember: splitwiseMember,
+        columns: columns,
+      );
     }
     if (records.length > maxImportRows) {
       throw const FormatException(
@@ -111,6 +156,7 @@ class ExpenseImport {
           : _isoDate(
               record['date']?.toString() ?? '',
               monthFirst: record['_moneyManager'] == 'true',
+              dayFirst: record['_dayFirst'] == 'true',
             );
       if (title.isEmpty ||
           title.length > 120 ||
@@ -197,13 +243,18 @@ class ExpenseImport {
     return whole * 100 + int.parse((match[3] ?? '').padRight(2, '0'));
   }
 
-  static DateTime? _isoDate(String value, {bool monthFirst = false}) {
+  static DateTime? _isoDate(
+    String value, {
+    bool monthFirst = false,
+    bool dayFirst = false,
+  }) {
     var text = value.trim();
-    if (monthFirst) {
+    if (monthFirst || dayFirst) {
       final match = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})$').firstMatch(text);
       if (match != null) {
-        text =
-            '${match[3]}-${match[1]!.padLeft(2, '0')}-${match[2]!.padLeft(2, '0')}';
+        final month = match[monthFirst ? 1 : 2]!.padLeft(2, '0');
+        final day = match[monthFirst ? 2 : 1]!.padLeft(2, '0');
+        text = '${match[3]}-$month-$day';
       }
     }
     if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(text)) return null;
@@ -216,70 +267,156 @@ class ExpenseImport {
       ? DateTime.fromMillisecondsSinceEpoch(value)
       : null;
 
-  static List<List<String>> _csvRows(String text) {
-    final input = text.replaceFirst('\uFEFF', '').trim();
-    final header = input.split('\n').first;
-    final separator = header.contains('\t')
-        ? '\t'
-        : header.contains(';') && !header.contains(',')
-        ? ';'
-        : ',';
-    return _rows(input, separator);
+  static String _columnType(String value) {
+    final label = value.trim().toLowerCase().replaceAll(RegExp(r'[_-]'), ' ');
+    return switch (label) {
+      'date' ||
+      'transaction date' ||
+      'expense date' ||
+      'date (yyyy mm dd)' ||
+      'fecha' ||
+      'datum' ||
+      'तारीख' => 'date',
+      'amount' ||
+      'expense amount' ||
+      'transaction amount' ||
+      'importe' ||
+      'betrag' ||
+      'राशि' => 'amount',
+      'cost' || 'costo' || 'coût' || 'kosten' => 'cost',
+      'description' ||
+      'title' ||
+      'name' ||
+      'contents' ||
+      'merchant' ||
+      'payee' ||
+      'note' ||
+      'notes' ||
+      'descripción' ||
+      'beschreibung' ||
+      'विवरण' => 'title',
+      'category' ||
+      'category name' ||
+      'categoría' ||
+      'kategorie' ||
+      'श्रेणी' => 'category',
+      'currency' ||
+      'currency code' ||
+      'moneda' ||
+      'währung' ||
+      'devise' ||
+      'मुद्रा' => 'currency',
+      'type' || 'transaction type' || 'income/expense' => 'type',
+      'account' ||
+      'group' ||
+      'group name' ||
+      'sub category' ||
+      'subcategory' ||
+      'tag' ||
+      'payment method' => 'metadata',
+      _ => '',
+    };
   }
 
-  static List<String> _memberColumns(List<String> header) {
-    if (header.length < 7) return const [];
-    final fields = header.map((name) => name.trim().toLowerCase()).toList();
-    if (fields[0] != 'date' ||
-        fields[1] != 'description' ||
-        fields[2] != 'category' ||
-        !{'cost', 'amount'}.contains(fields[3]) ||
-        fields[4] != 'currency') {
+  static List<List<String>> _csvRows(String text) {
+    final input = text.replaceFirst('\uFEFF', '').trim();
+    if (input.isEmpty) throw const FormatException('The export has no rows.');
+    final lines = input.split(RegExp(r'\r\n|\n|\r'));
+    final directive = RegExp(
+      r'^sep=([,;\t])$',
+      caseSensitive: false,
+    ).firstMatch(lines.first);
+    final start = directive == null ? 0 : 1;
+    var headerIndex = start;
+    var separator = directive?[1] ?? ',';
+    var bestScore = -1;
+    var headerWidth = 0;
+    for (var i = start; i < lines.length && i < start + 12; i++) {
+      for (final candidate
+          in directive == null ? [',', ';', '\t'] : [directive[1]!]) {
+        try {
+          final cells = _rows(lines[i], candidate).single;
+          final fields = cells
+              .map(_columnType)
+              .where((x) => x.isNotEmpty)
+              .toSet();
+          final complete =
+              fields.containsAll({'date', 'title'}) &&
+              (fields.contains('amount') || fields.contains('cost'));
+          final score = complete ? 100 + fields.length : 0;
+          if (score > bestScore ||
+              (score == 0 &&
+                  bestScore == 0 &&
+                  i == start &&
+                  cells.length > headerWidth)) {
+            bestScore = score;
+            separator = candidate;
+            headerIndex = i;
+            headerWidth = cells.length;
+          }
+        } on FormatException {
+          // A non-header row can have quoted content on multiple lines.
+        }
+      }
+    }
+    return _rows(lines.skip(headerIndex).join('\n'), separator);
+  }
+
+  static List<int> _memberIndices(List<String> header) {
+    final fields = header.map(_columnType).toList();
+    if (!fields.toSet().containsAll({
+      'date',
+      'title',
+      'category',
+      'currency',
+    })) {
       return const [];
     }
-    final members = header.skip(5).map((name) => name.trim()).toList();
-    if (members.any(
-      (name) =>
-          name.isEmpty ||
-          const {
-            'type',
-            'note',
-            'account',
-            'tag',
-            'income/expense',
-            'payment method',
-          }.contains(name.toLowerCase()),
-    )) {
-      return const [];
-    }
+    final amountIndex = fields.contains('cost')
+        ? fields.indexOf('cost')
+        : fields.indexOf('amount');
+    if (amountIndex < 0 || fields.contains('type')) return const [];
+    final members = [
+      for (var i = 0; i < header.length; i++)
+        if (fields[i].isEmpty && header[i].trim().isNotEmpty) i,
+    ];
+    // The familiar Cost field distinguishes Splitwise from ordinary personal CSV.
+    // Only infer Splitwise from Amount if it also has at least two person columns.
+    if (!fields.contains('cost') && members.length < 2) return const [];
     return members;
   }
 
   static List<String> splitwiseColumns(String text) {
     final input = text.replaceFirst('\uFEFF', '').trim();
     if (input.startsWith('{') || input.length > maxImportBytes) return const [];
-    return _memberColumns(_csvRows(text).first);
+    final header = _csvRows(text).first;
+    return [for (final index in _memberIndices(header)) header[index].trim()];
   }
 
   static Map<String, String> _splitwiseRow(
     List<String> row,
     int member,
-    int memberCount,
+    List<int> memberIndices,
+    List<String> headers,
   ) {
-    String field(int i) => i < row.length ? row[i].trim() : '';
-    if (field(1).toLowerCase() == 'total balance' ||
+    String field(int i) => i >= 0 && i < row.length ? row[i].trim() : '';
+    String column(String label) => field(headers.indexOf(label));
+    if (column('title').toLowerCase() == 'total balance' ||
         const {
           'payment',
           'settlement',
           'settle up',
-        }.contains(field(2).toLowerCase())) {
+        }.contains(column('category').toLowerCase())) {
       return {'_skip': 'Settlements and balance totals'};
     }
-    final cost = _minorUnits(field(3), explicitDebit: false);
+    final cost = _minorUnits(
+      column(headers.contains('cost') ? 'cost' : 'amount'),
+      explicitDebit: false,
+    );
     if (cost == null || cost <= 0) return {'_skip': 'Invalid group expense'};
     final balances = <int>[];
-    for (var index = 0; index < memberCount; index++) {
-      final text = field(index + 5);
+    for (final index in memberIndices) {
+      final text = field(index);
       final magnitude = _minorUnits(text, explicitDebit: true);
       if (magnitude == null) {
         return {'_skip': 'Missing or invalid group balances'};
@@ -296,20 +433,22 @@ class ExpenseImport {
     final share = balance > 0 ? cost - balance : -balance;
     if (share == 0) return {'_skip': 'No personal share'};
     return {
-      'title': field(1),
-      'date': field(0),
-      'category': field(2),
+      'title': column('title'),
+      'date': column('date'),
+      'category': column('category'),
       'amount': '${share ~/ 100}.${(share % 100).toString().padLeft(2, '0')}',
-      'currency': field(4),
+      'currency': column('currency'),
     };
   }
 
   static List<Map<String, String>> _spreadsheet(
     String text, {
     int? splitwiseMember,
+    ExpenseImportColumns? columns,
   }) {
     final rows = _csvRows(text);
-    final members = _memberColumns(rows.first);
+    final members = _memberIndices(rows.first);
+    final fields = rows.first.map(_columnType).toList();
     if (members.isNotEmpty) {
       if (splitwiseMember == null ||
           splitwiseMember < 0 ||
@@ -321,39 +460,43 @@ class ExpenseImport {
       return [
         for (final row in rows.skip(1))
           if (row.any((cell) => cell.trim().isNotEmpty))
-            _splitwiseRow(row, splitwiseMember, members.length),
+            _splitwiseRow(row, splitwiseMember, members, fields),
       ];
     }
     final labels = rows.first.map((cell) => cell.trim().toLowerCase()).toList();
     final moneyManager =
         labels.contains('account') && labels.contains('income/expense');
-    final headers = rows
-        .removeAt(0)
-        .map(
-          (cell) => switch (cell.trim().toLowerCase().replaceAll(
-            RegExp(r'[_-]'),
-            ' ',
-          )) {
-            'date' || 'transaction date' || 'expense date' => 'date',
-            'amount' || 'expense amount' || 'transaction amount' => 'amount',
-            'contents' ||
-            'name' ||
-            'title' ||
-            'description' ||
-            'merchant' ||
-            'payee' ||
-            'note' => 'title',
-            'category' || 'category name' => 'category',
-            'currency' || 'currency code' => 'currency',
-            'type' || 'transaction type' || 'income/expense' => 'type',
-            _ => '',
-          },
-        )
-        .toList();
-    if (!{'date', 'amount', 'title'}.every(headers.contains)) {
+    final header = rows.removeAt(0);
+    final headers = fields;
+    if (headers.contains('cost') && !headers.contains('amount')) {
       throw const FormatException(
-        'CSV needs Date, Amount and Title or Description columns.',
+        'This looks like a group export, but no participant columns were found. Export the group as a spreadsheet in Splitwise.',
       );
+    }
+    if (columns != null) {
+      final indices = {columns.date, columns.title, columns.amount};
+      if (indices.length != 3 ||
+          indices.any((i) => i < 0 || i >= headers.length)) {
+        throw const FormatException(
+          'Choose three different columns for date, title and amount.',
+        );
+      }
+    }
+    final selected = {
+      'date': columns?.date ?? headers.indexOf('date'),
+      'amount': columns?.amount ?? headers.indexOf('amount'),
+      'title': columns?.title ?? headers.indexOf('title'),
+      'category': headers.indexOf('category'),
+      'currency': headers.indexOf('currency'),
+      'type': headers.indexOf('type'),
+    };
+    if (['date', 'amount', 'title'].any((key) => selected[key]! < 0)) {
+      if (header.length < 3 || rows.isEmpty) {
+        throw const FormatException(
+          'This file has no transaction table. Share the exported CSV file itself.',
+        );
+      }
+      throw ExpenseImportColumnsRequired(header);
     }
     return [
       for (final row in rows)
@@ -367,10 +510,12 @@ class ExpenseImport {
               'currency',
               'type',
             ])
-              if (headers.indexOf(key) case final i
-                  when i >= 0 && i < row.length)
+              if (selected[key]! case final i when i >= 0 && i < row.length)
                 key: row[i],
-            if (moneyManager) '_moneyManager': 'true',
+            if (moneyManager || columns?.monthFirst == true)
+              '_moneyManager': 'true',
+            if (!moneyManager && columns?.monthFirst == false)
+              '_dayFirst': 'true',
             if (moneyManager) ..._moneyManagerTitle(row, labels),
           },
     ];

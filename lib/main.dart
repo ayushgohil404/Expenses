@@ -953,7 +953,7 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
     Future<void>? editor;
     try {
       if (payload.isExport) {
-        await _openImport(sharedText: payload.sharedText ?? '');
+        await _openImport(sharedText: payload.sharedText, sharedError: payload.error);
         return;
       }
       await SharedReceiptAutoSheet.show(
@@ -1214,7 +1214,7 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
     }
   }
 
-  Future<void> _openImport({String? sharedText}) async {
+  Future<void> _openImport({String? sharedText, String? sharedError}) async {
     if (!mounted) return;
     final uid = widget.user.uid;
     await Navigator.push(
@@ -1223,6 +1223,7 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
         builder: (_) => ExpenseImportScreen(
           uid: uid,
           sharedText: sharedText,
+          sharedError: sharedError,
           onSave: (preview) async {
             if (!mounted || widget.user.uid != uid) {
               throw StateError('Sign in to your account again.');

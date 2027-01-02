@@ -5,6 +5,9 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
+import android.provider.OpenableColumns
+import java.nio.ByteBuffer
+import java.util.Locale
 import android.net.Uri
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
@@ -104,7 +107,11 @@ class MainActivity : FlutterActivity() {
         setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
         reader.execute {
             val payload = runCatching { extractSharedPayload(source, type) }.getOrNull()
-                ?: mapOf("error" to "Could not open this receipt. Share a JPG, PNG or WebP up to 3 MB, or enter the details manually.")
+                ?: if (type in exportTypes) {
+                    mapOf("mimeType" to "text/csv", "error" to "Could not open this export. Save the file, then choose it in Import expenses.")
+                } else {
+                    mapOf("error" to "Could not open this receipt. Share a JPG, PNG or WebP up to 3 MB, or enter the details manually.")
+                }
             runOnUiThread {
                 val channel = shareChannel ?: return@runOnUiThread
                 if (listening) channel.invokeMethod("onSharedPayload", payload)
@@ -123,27 +130,32 @@ class MainActivity : FlutterActivity() {
         }
         val clip = source.clipData
         val uri = stream ?: clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-        val uriType = uri?.takeIf { it.scheme == "content" }?.let { contentResolver.getType(it) }
-        val exportType = if (type in exportTypes) type else uriType?.takeIf { it in exportTypes }
+        val exportType = when {
+            type in exportTypes -> type
+            uri?.scheme == "content" && type == "text/plain" -> exportTypeForUri(uri)
+            else -> null
+        }
         if (exportType != null) {
-            val data = if (uri != null && uri.scheme == "content") {
-                contentResolver.openInputStream(uri)?.use { input ->
-                    val output = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    while (output.size() <= maxExportBytes) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
+            val data = runCatching {
+                if (uri?.scheme == "content") {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        while (output.size() <= maxExportBytes) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                        }
+                        val bytes = output.toByteArray()
+                        if (bytes.size > maxExportBytes) null
+                        else decodeExport(bytes)
                     }
-                    val bytes = output.toByteArray()
-                    if (bytes.size > maxExportBytes) null
-                    else Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+                } else {
+                    shared?.takeIf { it.toByteArray(Charsets.UTF_8).size <= maxExportBytes }
                 }
-            } else {
-                shared?.takeIf { it.toByteArray(Charsets.UTF_8).size <= maxExportBytes }
-            }
+            }.getOrNull()
             return if (data.isNullOrBlank()) {
-                mapOf("error" to "Could not read the export. Use a UTF-8 CSV or JSON file up to 1 MB.")
+                mapOf("mimeType" to "text/csv", "error" to "Could not read the shared export. Save the CSV or JSON file (up to 1 MB), then choose it here.")
             } else {
                 val normalizedType = if (exportType == "text/comma-separated-values") "text/csv" else exportType
                 mapOf("text" to data, "mimeType" to normalizedType)
@@ -157,6 +169,31 @@ class MainActivity : FlutterActivity() {
             }
         }
         return if (text.isNullOrBlank()) null else mapOf("text" to text, "mimeType" to "text/plain")
+    }
+
+    private fun exportTypeForUri(uri: Uri): String? {
+        val mime = runCatching { contentResolver.getType(uri) }.getOrNull()
+        if (mime in exportTypes) return mime
+
+        return runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val name = if (cursor.moveToFirst()) cursor.getString(0)?.lowercase(Locale.ROOT) else null
+                when {
+                    name?.endsWith(".csv") == true -> "text/csv"
+                    name?.endsWith(".tsv") == true -> "text/tab-separated-values"
+                    name?.endsWith(".json") == true -> "application/json"
+                    else -> null
+                }
+            }
+        }.getOrNull()
+    }
+
+    private fun decodeExport(bytes: ByteArray): String {
+        val charset = if (bytes.size >= 2 &&
+            ((bytes[0] == 0xff.toByte() && bytes[1] == 0xfe.toByte()) ||
+                (bytes[0] == 0xfe.toByte() && bytes[1] == 0xff.toByte()))
+        ) Charsets.UTF_16 else Charsets.UTF_8
+        return charset.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
     }
 
     private fun copyUriToCache(uri: Uri): String? {

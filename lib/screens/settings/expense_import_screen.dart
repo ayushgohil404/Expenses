@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -13,11 +12,13 @@ class ExpenseImportScreen extends StatefulWidget {
     required this.uid,
     required this.onSave,
     this.sharedText,
+    this.sharedError,
   });
 
   final String uid;
   final Future<int> Function(ExpenseImport preview) onSave;
   final String? sharedText;
+  final String? sharedError;
 
   @override
   State<ExpenseImportScreen> createState() => _ExpenseImportScreenState();
@@ -30,6 +31,12 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
   int? _member;
   String? _splitwiseInput;
   bool _acceptEstimate = false;
+  List<String> _unmatchedHeaders = const [];
+  String? _unmatchedInput;
+  int? _dateColumn;
+  int? _titleColumn;
+  int? _amountColumn;
+  bool _monthFirst = false;
   String? _error;
   String? _result;
   var _busy = false;
@@ -40,14 +47,23 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
     super.initState();
     final input = widget.sharedText;
     if (input != null) _read(input);
+    _error ??= widget.sharedError;
   }
 
-  void _read(String content, {bool newFile = true}) {
+  void _read(
+    String content, {
+    bool newFile = true,
+    ExpenseImportColumns? columns,
+  }) {
     if (newFile) {
       _member = null;
       _splitwiseInput = null;
       _members = const [];
       _acceptEstimate = false;
+      _unmatchedHeaders = const [];
+      _unmatchedInput = null;
+      _dateColumn = _titleColumn = _amountColumn = null;
+      _monthFirst = false;
     }
     _error = null;
     try {
@@ -62,7 +78,12 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
         uid: widget.uid,
         currency: _currency,
         splitwiseMember: _member,
+        columns: columns,
       );
+    } on ExpenseImportColumnsRequired catch (error) {
+      _preview = null;
+      _unmatchedHeaders = error.headers;
+      _unmatchedInput = content;
     } on FormatException catch (error) {
       _error = error.source == null
           ? error.message
@@ -91,7 +112,7 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
       setState(() {
         _error = null;
         _result = null;
-        _read(utf8.decode(bytes.takeBytes()));
+        _read(decodeExpenseExport(bytes.takeBytes()));
       });
     } catch (error) {
       if (mounted) {
@@ -99,12 +120,14 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
           _preview = null;
           _members = const [];
           _splitwiseInput = null;
+          _unmatchedHeaders = const [];
+          _unmatchedInput = null;
           _result = null;
           _error =
               error is FormatException &&
                   error.message == 'Choose a file up to 1 MB.'
               ? error.message
-              : 'Could not open that file. Choose a readable UTF-8 export.';
+              : 'Could not open that file. Choose a readable CSV or JSON export.';
         });
       }
     } finally {
@@ -125,6 +148,8 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
           _preview = null;
           _members = const [];
           _splitwiseInput = null;
+          _unmatchedHeaders = const [];
+          _unmatchedInput = null;
           _result = count == 0
               ? 'These expenses are already in Monetra.'
               : 'Imported $count ${count == 1 ? 'expense' : 'expenses'}. ${preview.entries.length - count} already in Monetra.';
@@ -146,11 +171,58 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
     }
   }
 
+  Widget _columnPicker(String label, ValueChanged<int?> onChanged) {
+    return DropdownButtonFormField<int>(
+      key: ValueKey((label, _unmatchedHeaders)),
+      decoration: InputDecoration(labelText: label),
+      isExpanded: true,
+      items: [
+        for (final (index, name) in _unmatchedHeaders.indexed)
+          DropdownMenuItem(
+            value: index,
+            child: Text(
+              name.trim().isEmpty
+                  ? 'Column ${index + 1}'
+                  : '${index + 1}. $name',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: _busy
+          ? null
+          : (value) {
+              setState(() {
+                onChanged(value);
+                _preview = null;
+                _error = null;
+              });
+            },
+    );
+  }
+
+  void _previewMappedColumns() {
+    setState(
+      () => _read(
+        _unmatchedInput!,
+        newFile: false,
+        columns: ExpenseImportColumns(
+          date: _dateColumn!,
+          title: _titleColumn!,
+          amount: _amountColumn!,
+          monthFirst: _monthFirst,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final preview = _preview;
     final hasRows = preview != null && preview.entries.isNotEmpty;
     final colorScheme = Theme.of(context).colorScheme;
+    final mapping = _unmatchedInput != null;
+    final selected = {_dateColumn, _titleColumn, _amountColumn};
+    final canMap = selected.length == 3 && !selected.contains(null);
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
@@ -211,9 +283,60 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
                               ),
                       ),
                   ],
+                  if (mapping) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      'Match your columns',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Choose the date, description and amount you personally spent. Review the preview before saving.',
+                    ),
+                    const SizedBox(height: 8),
+                    _columnPicker(
+                      'Date column',
+                      (value) => _dateColumn = value,
+                    ),
+                    const SizedBox(height: 8),
+                    _columnPicker(
+                      'Description column',
+                      (value) => _titleColumn = value,
+                    ),
+                    const SizedBox(height: 8),
+                    _columnPicker(
+                      'Personal amount column',
+                      (value) => _amountColumn = value,
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<bool>(
+                      key: ObjectKey(_unmatchedHeaders),
+                      initialValue: _monthFirst,
+                      decoration: const InputDecoration(
+                        labelText: 'Slash date format',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: false,
+                          child: Text('Day / Month / Year'),
+                        ),
+                        DropdownMenuItem(
+                          value: true,
+                          child: Text('Month / Day / Year'),
+                        ),
+                      ],
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(() {
+                              _monthFirst = value ?? false;
+                              _preview = null;
+                            }),
+                    ),
+                  ],
                   if (preview == null &&
                       _result == null &&
-                      _members.isEmpty) ...[
+                      _members.isEmpty &&
+                      !mapping) ...[
                     const SizedBox(height: 12),
                     const Text(
                       'CSV needs Date (YYYY-MM-DD), Amount, and Title or Description. Category, Currency and Type are optional. Up to 300 rows or 1 MB.',
@@ -274,16 +397,20 @@ class _ExpenseImportScreenState extends State<ExpenseImportScreen> {
                     ? _members.isEmpty || _acceptEstimate
                           ? () => _save(preview)
                           : null
+                    : mapping
+                    ? (canMap ? _previewMappedColumns : null)
                     : _pick,
                 child: Text(
                   _saving
                       ? 'Importing…'
                       : hasRows
                       ? 'Import ${preview.entries.length} ${preview.entries.length == 1 ? 'expense' : 'expenses'}'
+                      : mapping
+                      ? 'Preview mapped columns'
                       : 'Choose export file',
                 ),
               ),
-              if (hasRows)
+              if (hasRows || mapping)
                 TextButton(
                   onPressed: _busy ? null : _pick,
                   child: const Text('Choose a different file'),

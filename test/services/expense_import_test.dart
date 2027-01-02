@@ -121,6 +121,93 @@ void main() {
     },
   );
 
+  test('Reads a reordered Splitwise export after a preamble and handles a trailing empty column', () {
+    const text =
+        'sep=;\nExported from Splitwise\n'
+        'Currency;Description;Date;Group;Category;Cost;Ada;Sam;\n'
+        'INR;Dinner;2025-08-01;Friends;Food;150;100;-100;';
+    expect(ExpenseImport.splitwiseColumns(text), ['Ada', 'Sam']);
+    final result = ExpenseImport.read(
+      text,
+      uid: 'owner',
+      currency: AppCurrency.inr,
+      splitwiseMember: 0,
+    );
+    expect(result.entries.single.totalPaise, 5000);
+  });
+
+  test('Group costs without member columns stay out of the personal import', () {
+    const text =
+        'Date,Description,Category,Cost,Currency\n2025-08-01,Dinner,Food,200,INR';
+    expect(
+      () => read(text),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('no participant columns'),
+        ),
+      ),
+    );
+  });
+
+  test('An unrecognized personal header can be mapped without reselecting the file', () {
+    const text = 'When|ignored;What was it;My share\n20/11/2025;Bus;38.50';
+    expect(() => read(text), throwsA(isA<ExpenseImportColumnsRequired>()));
+    final result = ExpenseImport.read(
+      text,
+      uid: 'owner',
+      currency: AppCurrency.inr,
+      columns: const ExpenseImportColumns(date: 0, title: 1, amount: 2),
+    );
+    expect(result.entries.single.createdAt, DateTime(2025, 11, 20));
+    expect(result.entries.single.totalPaise, 3850);
+  });
+
+  test('Decodes a UTF-16LE export with a byte order mark', () {
+    const input = 'Date,Title,Amount\n2025-08-01,Café,25.50';
+    final decoded = decodeExpenseExport([
+      0xff,
+      0xfe,
+      for (final unit in input.codeUnits) ...[unit & 255, unit >> 8],
+    ]);
+    expect(read(decoded).entries.single.title, 'Café');
+  });
+
+  testWidgets('A shared CSV with different labels opens the mapping form', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ExpenseImportScreen(
+          uid: 'owner',
+          sharedText: 'When;What;Spent\n2025-08-01;Bus;20',
+          onSave: (_) async => fail('Preview must not write records'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Match your columns'), findsOneWidget);
+    final action = find.widgetWithText(FilledButton, 'Preview mapped columns');
+    expect(tester.widget<FilledButton>(action).onPressed, isNull);
+    for (final (index, label) in ['1. When', '2. What', '3. Spent'].indexed) {
+      final field = find.byType(DropdownButtonFormField<int>).at(index);
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(find.text('Bus'), findsOneWidget);
+  });
+
   testWidgets('Splitwise requires a column and explicit review before saving', (
     tester,
   ) async {
@@ -150,7 +237,9 @@ void main() {
     final consent = find.byType(CheckboxListTile);
     await tester.ensureVisible(consent);
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: consent, matching: find.byType(Checkbox)));
+    await tester.tap(
+      find.descendant(of: consent, matching: find.byType(Checkbox)),
+    );
     await tester.pumpAndSettle();
     await tester.tap(save);
     await tester.pumpAndSettle();
